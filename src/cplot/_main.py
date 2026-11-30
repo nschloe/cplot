@@ -137,15 +137,54 @@ def _add_colorbar_abs(cax, abs_step_factor: float = 0):
         )
 
 
+_Range = tuple[float, float, int]
+
+
 class Plotter:
-    def __init__(
-        self, x_range: tuple[float, float, int], y_range: tuple[float, float, int]
-    ):
+    """Plot several (precomputed) functions on the same grid, e.g., for animations.
+
+    The grid points are available as Plotter.Z.
+    """
+
+    def __init__(self, x_range: _Range, y_range: _Range):
         self.Z = _get_z_grid_for_image(x_range, y_range)
         self.extent = (x_range[0], x_range[1], y_range[0], y_range[1])
 
-    def plot(self, fz, *args, **kwargs):
-        return _plot(self.Z, fz, self.extent, *args, **kwargs)
+    def plot(
+        self,
+        fz: np.ndarray,
+        *,
+        num_arg_steps: int = 0,
+        abs_step_factor: float = 0,
+        add_colorbars: bool | tuple[bool, bool] = True,
+        colorbar_pad: tuple[float, float] = (0.2, 0.5),
+        add_axes_labels: bool = True,
+        saturation_adjustment: float = 1.28,
+    ):
+        """Plot the function values fz at the points self.Z.
+
+        fz: Function values, same shape as self.Z (or broadcastable to it).
+        num_arg_steps: Quantize the argument: number of hues per full turn, with edges at
+            arg = k * 2 * pi / num_arg_steps. 0 (default): no quantization.
+        abs_step_factor: Quantize the absolute value: a new lightness step each time |f|
+            grows by this factor, i.e., edges at |f| = abs_step_factor**k. 0 (default):
+            no quantization.
+        add_colorbars: Add the abs and arg colorbars; a bool or a pair (abs, arg).
+        colorbar_pad: Padding of the abs and arg colorbars.
+        add_axes_labels: Label the axes Re(z) and Im(z).
+        saturation_adjustment: Chroma of the colors; 0 gives a grey image.
+        """
+        return _plot(
+            self.Z,
+            np.broadcast_to(np.asarray(fz), self.Z.shape),
+            self.extent,
+            num_arg_steps=num_arg_steps,
+            abs_step_factor=abs_step_factor,
+            add_colorbars=add_colorbars,
+            colorbar_pad=colorbar_pad,
+            add_axes_labels=add_axes_labels,
+            saturation_adjustment=saturation_adjustment,
+        )
 
 
 def _evaluate(f: Callable[[np.ndarray], np.ndarray], Z: np.ndarray) -> np.ndarray:
@@ -157,18 +196,42 @@ def _evaluate(f: Callable[[np.ndarray], np.ndarray], Z: np.ndarray) -> np.ndarra
 
 def plot(
     f: Callable[[np.ndarray], np.ndarray],
-    x_range: tuple[float, float, int],
-    y_range: tuple[float, float, int],
-    *args,
-    **kwargs,
+    x_range: _Range,
+    y_range: _Range,
+    *,
+    num_arg_steps: int = 0,
+    abs_step_factor: float = 0,
+    add_colorbars: bool | tuple[bool, bool] = True,
+    colorbar_pad: tuple[float, float] = (0.2, 0.5),
+    add_axes_labels: bool = True,
+    saturation_adjustment: float = 1.28,
 ):
-    extent = (x_range[0], x_range[1], y_range[0], y_range[1])
+    """Domain coloring plot of f: hue shows arg f, lightness shows |f|.
+
+    f: Function to plot; gets a 1D array of complex values.
+    x_range, y_range: (min, max, number of pixels) of the real and imaginary part.
+    num_arg_steps: Quantize the argument: number of hues per full turn, with edges at
+        arg = k * 2 * pi / num_arg_steps. 0 (default): no quantization.
+    abs_step_factor: Quantize the absolute value: a new lightness step each time |f|
+        grows by this factor, i.e., edges at |f| = abs_step_factor**k. 0 (default):
+        no quantization.
+    add_colorbars: Add the abs and arg colorbars; a bool or a pair (abs, arg).
+    colorbar_pad: Padding of the abs and arg colorbars.
+    add_axes_labels: Label the axes Re(z) and Im(z).
+    saturation_adjustment: Chroma of the colors; 0 gives a grey image.
+    """
     Z = _get_z_grid_for_image(x_range, y_range)
-
-    fz = _evaluate(f, Z)
-
-    _plot(Z, fz, extent, *args, **kwargs)
-    return plt
+    return _plot(
+        Z,
+        _evaluate(f, Z),
+        (x_range[0], x_range[1], y_range[0], y_range[1]),
+        num_arg_steps=num_arg_steps,
+        abs_step_factor=abs_step_factor,
+        add_colorbars=add_colorbars,
+        colorbar_pad=colorbar_pad,
+        add_axes_labels=add_axes_labels,
+        saturation_adjustment=saturation_adjustment,
+    )
 
 
 def _flat_lightness(r: np.ndarray) -> np.ndarray:
@@ -180,6 +243,7 @@ def _plot(
     Z: np.ndarray,
     fz: np.ndarray,
     extent: tuple[float, float, float, float],
+    *,
     num_arg_steps: int = 0,
     abs_step_factor: float = 0,
     add_colorbars: bool | tuple[bool, bool] = True,
@@ -210,47 +274,70 @@ def _plot(
             labelpad=10,
         )
 
-    # colorbars?
     if isinstance(add_colorbars, bool):
         add_colorbars = (add_colorbars, add_colorbars)
 
-    ax = plt.gca()
-    divider = make_axes_locatable(ax)
+    divider = make_axes_locatable(plt.gca())
 
     if add_colorbars[0]:
-        cax1 = divider.append_axes("right", size="5%", pad=colorbar_pad[0])
-        _add_colorbar_abs(cax1, abs_step_factor)
+        cax = divider.append_axes("right", size="5%", pad=colorbar_pad[0])
+        _add_colorbar_abs(cax, abs_step_factor)
 
     if add_colorbars[1]:
-        cax2 = divider.append_axes("right", size="5%", pad=colorbar_pad[1])
-        _add_colorbar_arg(cax2, saturation_adjustment, num_arg_steps)
+        # if it's the only colorbar, it's the first one
+        pad = colorbar_pad[1] if add_colorbars[0] else colorbar_pad[0]
+        cax = divider.append_axes("right", size="5%", pad=pad)
+        _add_colorbar_arg(cax, saturation_adjustment, num_arg_steps)
     return plt
 
 
-# only show the absolute value
 def plot_abs(
-    *args,
-    add_colorbars: bool = True,
+    f: Callable[[np.ndarray], np.ndarray],
+    x_range: _Range,
+    y_range: _Range,
+    *,
     abs_step_factor: float = 0,
-    **kwargs,
+    add_colorbars: bool = True,
+    colorbar_pad: tuple[float, float] = (0.2, 0.5),
+    add_axes_labels: bool = True,
 ):
-    return plot(
-        *args,
+    """Plot only the absolute value of f (grey lightness), like plot()."""
+    Z = _get_z_grid_for_image(x_range, y_range)
+    return _plot(
+        Z,
+        _evaluate(f, Z),
+        (x_range[0], x_range[1], y_range[0], y_range[1]),
         abs_step_factor=abs_step_factor,
         add_colorbars=(add_colorbars, False),
+        colorbar_pad=colorbar_pad,
+        add_axes_labels=add_axes_labels,
         saturation_adjustment=0.0,
-        **kwargs,
     )
 
 
-# only show the phase, with some default value adjustments
-def plot_arg(*args, add_colorbars: bool = True, num_arg_steps: int = 0, **kwargs):
-    return plot(
-        *args,
-        flat_lightness=True,
+def plot_arg(
+    f: Callable[[np.ndarray], np.ndarray],
+    x_range: _Range,
+    y_range: _Range,
+    *,
+    num_arg_steps: int = 0,
+    add_colorbars: bool = True,
+    colorbar_pad: tuple[float, float] = (0.2, 0.5),
+    add_axes_labels: bool = True,
+    saturation_adjustment: float = 1.28,
+):
+    """Plot only the argument of f (phase portrait, constant lightness), like plot()."""
+    Z = _get_z_grid_for_image(x_range, y_range)
+    return _plot(
+        Z,
+        _evaluate(f, Z),
+        (x_range[0], x_range[1], y_range[0], y_range[1]),
         num_arg_steps=num_arg_steps,
         add_colorbars=(False, add_colorbars),
-        **kwargs,
+        colorbar_pad=colorbar_pad,
+        add_axes_labels=add_axes_labels,
+        saturation_adjustment=saturation_adjustment,
+        flat_lightness=True,
     )
 
 
