@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import warnings
 from typing import Callable
 
 import matplotlib.pyplot as plt
@@ -8,7 +7,7 @@ import numpy as np
 from matplotlib import cm, colors
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 
-from ._colors import get_srgb1, scale_abs
+from ._colors import get_srgb1, scale_abs, scale_abs_inv
 from ._quantize import _check, quantize
 
 
@@ -87,27 +86,12 @@ def _add_colorbar_arg(cax, saturation_adjustment: float, num_arg_steps: int = 0)
     )
 
 
-def _abs_from_scaled(s: np.ndarray, abs_scaling: Callable) -> np.ndarray:
-    """|f| with abs_scaling(|f|) = s (numerically for the deprecated custom scalings)."""
-    if abs_scaling is scale_abs:
-        from ._colors import scale_abs_inv
-
-        return scale_abs_inv(s)
-    log_r = np.linspace(-300, 300, 60001)
-    with np.errstate(over="ignore", under="ignore"):
-        s_r = abs_scaling(10.0**log_r)
-    r = 10.0 ** np.interp(s, s_r, log_r)
-    r[s <= 0.0] = 0.0
-    r[s >= 1.0] = np.inf
-    return r
-
-
-def _add_colorbar_abs(cax, abs_scaling: Callable, abs_step_factor: float = 0):
+def _add_colorbar_abs(cax, abs_step_factor: float = 0):
     # abs colorbar; use the actual (grey) lightness values of the plot
     s = np.linspace(0.0, 1.0, _COLORBAR_SAMPLES)
-    r = _abs_from_scaled(s, abs_scaling)
+    r = scale_abs_inv(s)
     r = np.real(quantize(r[:, None].astype(complex), abs_step_factor=abs_step_factor))
-    greys = get_srgb1(r[:, 0], abs_scaling=abs_scaling, saturation_adjustment=0.0)
+    greys = get_srgb1(r[:, 0], saturation_adjustment=0.0)
     greys = np.pad(greys, ((0, 0), (0, 1)), constant_values=1.0)
     norm = colors.Normalize(vmin=0, vmax=1)
     cb0 = plt.colorbar(
@@ -120,7 +104,7 @@ def _add_colorbar_abs(cax, abs_scaling: Callable, abs_step_factor: float = 0):
     # ticks at the step edges, or at powers of 2 without quantization
     base = abs_step_factor if abs_step_factor else 2
     a = f"{base:g}"
-    scaled_vals = abs_scaling(np.array([base**k for k in range(-3, 4)], dtype=float))
+    scaled_vals = scale_abs(np.array([base**k for k in range(-3, 4)], dtype=float))
     cb0.set_ticks([0.0, *scaled_vals, 1.0])
     if float(base).is_integer() and base < 4:
         b = int(base)
@@ -192,58 +176,26 @@ def _flat_lightness(r: np.ndarray) -> np.ndarray:
     return np.full_like(r, 0.5, dtype=float)
 
 
-def _warn_abs_scaling(abs_scaling, stacklevel: int = 3) -> None:
-    if abs_scaling is not None and abs_scaling is not _flat_lightness:
-        warnings.warn(
-            "abs_scaling is deprecated and will be removed in a future version. "
-            "cplot uses a fixed lightness scaling so that plots are comparable.",
-            DeprecationWarning,
-            stacklevel=stacklevel,
-        )
-
-
-def _resolve_abs_scaling(abs_scaling) -> Callable:
-    if abs_scaling is None:
-        return scale_abs
-    return (
-        abs_scaling if callable(abs_scaling) else _abs_scaling_from_float(abs_scaling)
-    )
-
-
-def _abs_scaling_from_float(val: float) -> Callable:
-    assert val > 1
-    alpha = np.log(2) / np.log(val)
-
-    def alpha_scaling(r):
-        return r**alpha / (r**alpha + 1)
-
-    return alpha_scaling
-
-
 def _plot(
     Z: np.ndarray,
     fz: np.ndarray,
     extent: tuple[float, float, float, float],
     num_arg_steps: int = 0,
     abs_step_factor: float = 0,
-    # deprecated; plots use a fixed lightness scaling (cplot.scale_abs)
-    abs_scaling: float | Callable[[np.ndarray], np.ndarray] | None = None,
     add_colorbars: bool | tuple[bool, bool] = True,
     colorbar_pad: tuple[float, float] = (0.2, 0.5),
     add_axes_labels: bool = True,
     saturation_adjustment: float = 1.28,
+    # constant lightness, for plot_arg()
+    flat_lightness: bool = False,
 ):
     assert Z.shape == fz.shape
     _check(num_arg_steps, abs_step_factor)
 
-    # user -> plot() / Plotter.plot() -> _plot() -> _warn_abs_scaling()
-    _warn_abs_scaling(abs_scaling, stacklevel=4)
-    asc = _resolve_abs_scaling(abs_scaling)
-
     _plot_colors(
         quantize(fz, num_arg_steps=num_arg_steps, abs_step_factor=abs_step_factor),
         extent,
-        asc,
+        _flat_lightness if flat_lightness else None,
         saturation_adjustment=saturation_adjustment,
     )
 
@@ -267,7 +219,7 @@ def _plot(
 
     if add_colorbars[0]:
         cax1 = divider.append_axes("right", size="5%", pad=colorbar_pad[0])
-        _add_colorbar_abs(cax1, asc, abs_step_factor)
+        _add_colorbar_abs(cax1, abs_step_factor)
 
     if add_colorbars[1]:
         cax2 = divider.append_axes("right", size="5%", pad=colorbar_pad[1])
@@ -295,7 +247,7 @@ def plot_abs(
 def plot_arg(*args, add_colorbars: bool = True, num_arg_steps: int = 0, **kwargs):
     return plot(
         *args,
-        abs_scaling=_flat_lightness,
+        flat_lightness=True,
         num_arg_steps=num_arg_steps,
         add_colorbars=(False, add_colorbars),
         **kwargs,
