@@ -183,22 +183,40 @@ def bernoulli(z):
 # <https://en.wikipedia.org/wiki/Hundred-dollar,_Hundred-digit_Challenge_problems>
 n = 401
 cplot.plot(
-    lambda z: np.cos(np.log(z) / z) / z, (-1, 1, n), (-1, 1, n), contours_abs=10.0
+    lambda z: np.cos(np.log(z) / z) / z, (-1, 1, n), (-1, 1, n), abs_step_factor=10.0
 )
 plt.savefig(plot_dir / "siam.png", transparent=True, bbox_inches="tight")
 plt.clf()
 
 n = 400
-cplot.plot_abs(lambda z: np.sin(z**3) / z, (-2, 2, n), (-2, 2, n))
+# only the absolute value: no colors
+cplot.plot(
+    lambda z: np.sin(z**3) / z,
+    (-2, 2, n),
+    (-2, 2, n),
+    saturation_adjustment=0.0,
+    add_colorbars=(True, False),
+)
 plt.savefig(plot_dir / "sinz3z-abs.png", bbox_inches="tight")
 plt.clf()
 
-cplot.plot_arg(lambda z: np.sin(z**3) / z, (-2, 2, n), (-2, 2, n))
+# only the argument (phase portrait): constant lightness
+p = cplot.Plotter((-2, 2, n), (-2, 2, n))
+rgb = cplot.get_srgb1(np.sin(p.Z**3) / p.Z, abs_scaling=lambda r: np.full_like(r, 0.5))
+plt.imshow(rgb, extent=p.extent, origin="lower")
+plt.xlabel("Re(z)")
+plt.ylabel("Im(z)", rotation="horizontal", labelpad=10)
 plt.savefig(plot_dir / "sinz3z-arg.png", bbox_inches="tight")
 plt.clf()
 
-cplot.plot_contours(lambda z: np.sin(z**3) / z, (-2, 2, n), (-2, 2, n))
-plt.savefig(plot_dir / "sinz3z-contours.png", bbox_inches="tight")
+cplot.plot(
+    lambda z: np.sin(z**3) / z,
+    (-2, 2, n),
+    (-2, 2, n),
+    num_arg_steps=16,
+    abs_step_factor=2,
+)
+plt.savefig(plot_dir / "sinz3z-steps.png", transparent=True, bbox_inches="tight")
 plt.clf()
 
 cplot.plot(lambda z: np.sin(z**3) / z, (-2, 2, n), (-2, 2, n))
@@ -436,7 +454,6 @@ args = [
 ]
 
 for filename, fun, x, y in args:
-    diag_length = np.sqrt((x[1] - x[0]) ** 2 + (y[1] - y[0]) ** 2)
     m = int(n * (y[1] - y[0]) / (x[1] - x[0]))
     cplot.plot(
         fun,
@@ -444,7 +461,6 @@ for filename, fun, x, y in args:
         (y[0], y[1], m),
         add_colorbars=False,
         add_axes_labels=False,
-        min_contour_length=1.0e-2 * diag_length,
     )
     plt.savefig(plot_dir / filename, transparent=True, bbox_inches="tight")
     plt.clf()

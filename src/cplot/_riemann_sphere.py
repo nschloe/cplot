@@ -1,33 +1,19 @@
 from __future__ import annotations
 
-import warnings
 from typing import Callable
 
 import numpy as np
 
 from ._colors import get_srgb1
-from ._main import _resolve_abs_scaling, _warn_abs_scaling
 
 
 def riemann_sphere(
     f: Callable[[np.ndarray], np.ndarray],
-    filename: str | None = None,
     n: int = 50,
-    # deprecated; plots use a fixed lightness scaling (cplot.scale_abs)
-    abs_scaling: float | Callable[[np.ndarray], np.ndarray] | None = None,
     saturation_adjustment: float = 1.28,
     off_screen: bool = False,
 ):
     """Plot f on the Riemann sphere. Returns the pyvista.Plotter; call .show() on it."""
-    _warn_abs_scaling(abs_scaling)
-    if filename is not None:
-        warnings.warn(
-            "riemann_sphere(): filename is unused and deprecated; call "
-            ".screenshot(filename) on the returned plotter instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-
     import meshzoo
     import pyvista as pv
     import vtk
@@ -43,8 +29,7 @@ def riemann_sphere(
 
     rgb = get_srgb1(
         np.broadcast_to(np.asarray(f(Z)), Z.shape),
-        _resolve_abs_scaling(abs_scaling),
-        saturation_adjustment,
+        saturation_adjustment=saturation_adjustment,
     )
 
     celltypes = np.full(len(cells), vtk.VTK_TRIANGLE, dtype=np.uint8)

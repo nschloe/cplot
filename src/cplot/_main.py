@@ -1,16 +1,14 @@
 from __future__ import annotations
 
-import warnings
 from typing import Callable
 
 import matplotlib.pyplot as plt
-import matplotx
 import numpy as np
 from matplotlib import cm, colors
 from mpl_toolkits.axes_grid1 import make_axes_locatable
-from numpy.typing import ArrayLike
 
-from ._colors import get_srgb1, lightness_r, scale_abs, srgb1_grey
+from ._colors import get_srgb1, scale_abs, scale_abs_inv
+from ._quantize import _check, quantize
 
 
 def _get_z_grid_for_image(
@@ -33,12 +31,10 @@ def _get_z_grid_for_image(
 def _plot_colors(
     fz,
     extent,
-    abs_scaling: Callable[[np.ndarray], np.ndarray] | None = None,
     saturation_adjustment: float = 1.28,
 ):
     rgb_vals = get_srgb1(
         fz,
-        abs_scaling=abs_scaling,
         saturation_adjustment=saturation_adjustment,
     )
 
@@ -58,10 +54,16 @@ def _plot_colors(
     )
 
 
-def _add_colorbar_arg(cax, saturation_adjustment: float):
+# number of color samples along the colorbars; quantized like an image column with
+# this many pixels
+_COLORBAR_SAMPLES = 512
+
+
+def _add_colorbar_arg(cax, saturation_adjustment: float, num_arg_steps: int = 0):
     # arg colorbar
     # create new colormap
-    z = np.exp(1j * np.linspace(-np.pi, np.pi, 256))
+    z = np.exp(1j * np.linspace(-np.pi, np.pi, _COLORBAR_SAMPLES))
+    z = quantize(z[:, None], num_arg_steps=num_arg_steps)[:, 0]
     rgb_vals = get_srgb1(
         z,
         abs_scaling=lambda z: np.full_like(z, 0.5),
@@ -82,10 +84,12 @@ def _add_colorbar_arg(cax, saturation_adjustment: float):
     )
 
 
-def _add_colorbar_abs(cax, abs_scaling: Callable, abs_contours: float | list[float]):
+def _add_colorbar_abs(cax, abs_step_factor: float = 0):
     # abs colorbar; use the actual (grey) lightness values of the plot
-    s = np.linspace(0.0, 1.0, 256)
-    greys = get_srgb1(np.ones(256), abs_scaling=lambda _: s, saturation_adjustment=0.0)
+    s = np.linspace(0.0, 1.0, _COLORBAR_SAMPLES)
+    r = scale_abs_inv(s)
+    r = np.real(quantize(r[:, None].astype(complex), abs_step_factor=abs_step_factor))
+    greys = get_srgb1(r[:, 0], saturation_adjustment=0.0)
     greys = np.pad(greys, ((0, 0), (0, 1)), constant_values=1.0)
     norm = colors.Normalize(vmin=0, vmax=1)
     cb0 = plt.colorbar(
@@ -95,217 +99,90 @@ def _add_colorbar_abs(cax, abs_scaling: Callable, abs_contours: float | list[flo
     cb0.set_label("abs", rotation=0, ha="center", va="top")
     cb0.ax.yaxis.set_label_coords(0.5, -0.03)
 
-    if isinstance(abs_contours, (int, float)):
-        a = f"{abs_contours:g}"
-        scaled_vals = abs_scaling(
-            np.array([abs_contours**k for k in range(-3, 4)], dtype=float)
+    # ticks at the step edges, or at powers of 2 without quantization
+    base = abs_step_factor if abs_step_factor else 2
+    a = f"{base:g}"
+    scaled_vals = scale_abs(np.array([base**k for k in range(-3, 4)], dtype=float))
+    cb0.set_ticks([0.0, *scaled_vals, 1.0])
+    if float(base).is_integer() and base < 4:
+        b = int(base)
+        cb0.set_ticklabels(
+            [
+                "0",
+                f"$\\frac{{1}}{{{b**3}}}$",
+                f"$\\frac{{1}}{{{b**2}}}$",
+                f"$\\frac{{1}}{{{b}}}$",
+                "$1$",
+                f"{b}",
+                f"{b**2}",
+                f"{b**3}",
+                "$\\infty$",
+            ]
         )
-        cb0.set_ticks([0.0, *scaled_vals, 1.0])
-        if isinstance(abs_contours, int) and abs_contours < 4:
-            cb0.set_ticklabels(
-                [
-                    "0",
-                    f"$\\frac{{1}}{{{abs_contours**3}}}$",
-                    f"$\\frac{{1}}{{{abs_contours**2}}}$",
-                    f"$\\frac{{1}}{{{abs_contours**1}}}$",
-                    "$1$",
-                    f"{abs_contours**1}",
-                    f"{abs_contours**2}",
-                    f"{abs_contours**3}",
-                    "$\\infty$",
-                ]
-            )
-        else:
-            cb0.set_ticklabels(
-                [
-                    "$0$",
-                    f"${a}^{{-3}}$",
-                    f"${a}^{{-2}}$",
-                    f"${a}^{{-1}}$",
-                    "$1$",
-                    f"${a}^1$",
-                    f"${a}^2$",
-                    f"${a}^3$",
-                    "$\\infty$",
-                ]
-            )
     else:
-        abs_contours = np.asarray(abs_contours, dtype=float)
-        scaled_vals = abs_scaling(abs_contours)
-        cb0.set_ticks([0.0, *scaled_vals, 1.0])
-        cb0.set_ticklabels(["0", *[f"{val:g}" for val in abs_contours], "∞"])
-
-
-def _contour_abs_colors(
-    levels: ArrayLike,
-    abs_scaling: Callable[[np.ndarray], np.ndarray],
-    alpha: float,
-    sign: ArrayLike,
-    contrast: float = 0.09,
-) -> list[str]:
-    """Grey line colors for the contours |f| = level.
-
-    The background lightness along |f| = c is the same for all arguments, namely that
-    of abs_scaling(c). Pick a grey that, drawn with opacity alpha, is `contrast`
-    lighter (sign > 0) or darker (sign < 0) than the background, measured in
-    toe-corrected OKLab lightness L_r. This makes all contours equally visible,
-    including the ones close to |f| = 1 where the background is mid-grey.
-    """
-    s = abs_scaling(np.asarray(levels, dtype=float))
-    lr = lightness_r(s)
-    background = srgb1_grey(lr)
-    target = srgb1_grey(np.clip(lr + np.sign(sign) * contrast, 0.0, 1.0))
-    # matplotlib blends in sRGB: out = (1 - alpha) * background + alpha * line
-    line = np.clip((target - (1.0 - alpha) * background) / alpha, 0.0, 1.0)
-    return [colors.to_hex((g, g, g)) for g in line]
-
-
-def _plot_contour_abs(
-    Z,
-    fz,
-    contours: ArrayLike | float = 2.0,
-    emphasize_contour_1: bool = True,
-    alpha: float = 1.0,
-    # in each direction, positive and negative:
-    max_num_contours: int = 100,
-    color: str | None = None,
-    min_contour_length: float | None = None,
-    linewidth: float | None = None,
-    # If given, the line colors are adapted to the background lightness
-    abs_scaling: Callable[[np.ndarray], np.ndarray] | None = None,
-):
-    vals = np.abs(fz)
-
-    def _plot_contour(levels, colors, linestyles, alpha):
-        if len(levels) == 0:
-            return
-        matplotx.contour(
-            Z.real,
-            Z.imag,
-            vals,
-            levels=levels,
-            colors=colors,
-            linestyles=linestyles,
-            alpha=alpha,
-            min_contour_length=min_contour_length,
-            # choose a minjump above machine precision; avoids
-            # speckles for functions like `z / abs(z)`
-            min_jump=1.0e-15,
-            linewidths=linewidth,
+        cb0.set_ticklabels(
+            [
+                "$0$",
+                f"${a}^{{-3}}$",
+                f"${a}^{{-2}}$",
+                f"${a}^{{-1}}$",
+                "$1$",
+                f"${a}^1$",
+                f"${a}^2$",
+                f"${a}^3$",
+                "$\\infty$",
+            ]
         )
 
-    def _colors(levels, default):
-        if color:
-            return color
-        if abs_scaling is None:
-            return default
-        # lighter lines where |f| <= 1 (dark background), darker where |f| > 1
-        levels = np.asarray(levels, dtype=float)
-        sign = np.where(levels <= 1.0, 1.0, -1.0)
-        return _contour_abs_colors(levels, abs_scaling, alpha, sign)
 
-    if isinstance(contours, (float, int)):
-        base = contours
-
-        minval = np.nanmin(vals)
-        min_exp = -np.inf if minval == 0.0 else np.log(minval) / np.log(base)
-
-        mx = max(min_exp, -max_num_contours)
-        min_exp = 0 if np.isnan(mx) else int(mx)
-
-        maxval = np.nanmax(vals)
-        max_exp = np.log(maxval) / np.log(base)
-        mn = min(max_exp, max_num_contours)
-        max_exp = 0 if np.isnan(mn) else int(mn)
-
-        # exclude exponent 0, that's treated separately below
-        contours_neg = [base**k for k in range(min_exp, 0)]
-        contours_pos = [base**k for k in range(1, max_exp + 1)]
-
-        _plot_contour(contours_neg, _colors(contours_neg, "0.8"), "solid", alpha)
-
-        if color is None and abs_scaling is not None:
-            # |f| = 1 is drawn like the |f| < 1 contours (light); it is recognizable
-            # as the line where the contours switch from light to dark.
-            light = _contour_abs_colors([1.0], abs_scaling, alpha, +1.0)
-            _plot_contour([1.0], light, "solid", alpha)
-        elif emphasize_contour_1 and color is None:
-            # subtle emphasize
-            _plot_contour([1.0], "0.6", "solid", 0.7)
-        else:
-            _plot_contour([1.0], color if color else "0.8", "solid", alpha)
-
-        _plot_contour(contours_pos, _colors(contours_pos, "0.3"), "solid", alpha)
-    else:
-        contours = np.asarray(contours)
-        _plot_contour(contours, _colors(contours, "0.8"), "solid", alpha)
-
-
-def _plot_contour_arg(
-    Z,
-    fz,
-    angles: ArrayLike = (-np.pi / 2, 0.0, np.pi / 2, np.pi),
-    saturation_adjustment: float = 1.28,
-    max_jump: float = 1.0,
-    lightness_adjustment: float = 1.0,
-    alpha: float = 1.0,
-    min_contour_length: float | None = None,
-    linewidth: float | None = None,
-):
-    angles = np.asarray(angles)
-
-    # assert angles in [-pi, pi], like np.angle
-    angles = np.mod(angles + np.pi, 2 * np.pi) - np.pi
-
-    # Contour contours must be increasing
-    angles = np.sort(angles)
-
-    # mpl has problems with plotting the contour at +pi because that's where the
-    # branch cut in np.angle happens. Separate out this case and move the branch cut
-    # to 0/2*pi there.
-    is_level1 = (angles > -np.pi + 0.1) & (angles < np.pi - 0.1)
-    angles1 = angles[is_level1]
-    angles2 = angles[~is_level1]
-    angles2 = np.mod(angles2, 2 * np.pi)
-
-    for angles, angle_fun in [
-        (angles1, np.angle),
-        (angles2, lambda z: np.mod(np.angle(z), 2 * np.pi)),
-    ]:
-        angles = np.asarray(angles)
-
-        if len(angles) == 0:
-            continue
-
-        linecolors = get_srgb1(
-            lightness_adjustment * np.exp(angles * 1j),
-            abs_scaling=lambda r: r / (r + 1),
-            saturation_adjustment=saturation_adjustment,
-        )
-
-        matplotx.contour(
-            Z.real,
-            Z.imag,
-            angle_fun(fz),
-            levels=list(angles),
-            colors=list(linecolors),
-            min_contour_length=min_contour_length,
-            alpha=alpha,
-            max_jump=max_jump,
-            linewidths=linewidth,
-        )
-    plt.gca().set_aspect("equal")
+_Range = tuple[float, float, int]
 
 
 class Plotter:
-    def __init__(
-        self, x_range: tuple[float, float, int], y_range: tuple[float, float, int]
-    ):
+    """Plot several (precomputed) functions on the same grid, e.g., for animations.
+
+    The grid points are available as Plotter.Z.
+    """
+
+    def __init__(self, x_range: _Range, y_range: _Range):
         self.Z = _get_z_grid_for_image(x_range, y_range)
         self.extent = (x_range[0], x_range[1], y_range[0], y_range[1])
 
-    def plot(self, fz, *args, **kwargs):
-        return _plot(self.Z, fz, self.extent, *args, **kwargs)
+    def plot(
+        self,
+        fz: np.ndarray,
+        *,
+        num_arg_steps: int = 0,
+        abs_step_factor: float = 0,
+        add_colorbars: bool | tuple[bool, bool] = True,
+        colorbar_pad: tuple[float, float] = (0.2, 0.5),
+        add_axes_labels: bool = True,
+        saturation_adjustment: float = 1.28,
+    ):
+        """Plot the function values fz at the points self.Z.
+
+        fz: Function values, same shape as self.Z (or broadcastable to it).
+        num_arg_steps: Quantize the argument: number of hues per full turn, with edges at
+            arg = k * 2 * pi / num_arg_steps. 0 (default): no quantization.
+        abs_step_factor: Quantize the absolute value: a new lightness step each time |f|
+            grows by this factor, i.e., edges at |f| = abs_step_factor**k. 0 (default):
+            no quantization.
+        add_colorbars: Add the abs and arg colorbars; a bool or a pair (abs, arg).
+        colorbar_pad: Padding of the abs and arg colorbars.
+        add_axes_labels: Label the axes Re(z) and Im(z).
+        saturation_adjustment: Chroma of the colors; 0 gives a grey image.
+        """
+        return _plot(
+            self.Z,
+            np.broadcast_to(np.asarray(fz), self.Z.shape),
+            self.extent,
+            num_arg_steps=num_arg_steps,
+            abs_step_factor=abs_step_factor,
+            add_colorbars=add_colorbars,
+            colorbar_pad=colorbar_pad,
+            add_axes_labels=add_axes_labels,
+            saturation_adjustment=saturation_adjustment,
+        )
 
 
 def _evaluate(f: Callable[[np.ndarray], np.ndarray], Z: np.ndarray) -> np.ndarray:
@@ -317,115 +194,64 @@ def _evaluate(f: Callable[[np.ndarray], np.ndarray], Z: np.ndarray) -> np.ndarra
 
 def plot(
     f: Callable[[np.ndarray], np.ndarray],
-    x_range: tuple[float, float, int],
-    y_range: tuple[float, float, int],
-    *args,
-    **kwargs,
+    x_range: _Range,
+    y_range: _Range,
+    *,
+    num_arg_steps: int = 0,
+    abs_step_factor: float = 0,
+    add_colorbars: bool | tuple[bool, bool] = True,
+    colorbar_pad: tuple[float, float] = (0.2, 0.5),
+    add_axes_labels: bool = True,
+    saturation_adjustment: float = 1.28,
 ):
-    extent = (x_range[0], x_range[1], y_range[0], y_range[1])
+    """Domain coloring plot of f: hue shows arg f, lightness shows |f|.
+
+    f: Function to plot; gets a 1D array of complex values.
+    x_range, y_range: (min, max, number of pixels) of the real and imaginary part.
+    num_arg_steps: Quantize the argument: number of hues per full turn, with edges at
+        arg = k * 2 * pi / num_arg_steps. 0 (default): no quantization.
+    abs_step_factor: Quantize the absolute value: a new lightness step each time |f|
+        grows by this factor, i.e., edges at |f| = abs_step_factor**k. 0 (default):
+        no quantization.
+    add_colorbars: Add the abs and arg colorbars; a bool or a pair (abs, arg).
+    colorbar_pad: Padding of the abs and arg colorbars.
+    add_axes_labels: Label the axes Re(z) and Im(z).
+    saturation_adjustment: Chroma of the colors; 0 gives a grey image.
+    """
     Z = _get_z_grid_for_image(x_range, y_range)
-
-    fz = _evaluate(f, Z)
-
-    _plot(Z, fz, extent, *args, **kwargs)
-    return plt
-
-
-def _flat_lightness(r: np.ndarray) -> np.ndarray:
-    # constant lightness, used for plot_arg()
-    return np.full_like(r, 0.5, dtype=float)
-
-
-def _warn_abs_scaling(abs_scaling, stacklevel: int = 3) -> None:
-    if abs_scaling is not None and abs_scaling is not _flat_lightness:
-        warnings.warn(
-            "abs_scaling is deprecated and will be removed in a future version. "
-            "cplot uses a fixed lightness scaling so that plots are comparable.",
-            DeprecationWarning,
-            stacklevel=stacklevel,
-        )
-
-
-def _resolve_abs_scaling(abs_scaling) -> Callable:
-    if abs_scaling is None:
-        return scale_abs
-    return (
-        abs_scaling if callable(abs_scaling) else _abs_scaling_from_float(abs_scaling)
+    return _plot(
+        Z,
+        _evaluate(f, Z),
+        (x_range[0], x_range[1], y_range[0], y_range[1]),
+        num_arg_steps=num_arg_steps,
+        abs_step_factor=abs_step_factor,
+        add_colorbars=add_colorbars,
+        colorbar_pad=colorbar_pad,
+        add_axes_labels=add_axes_labels,
+        saturation_adjustment=saturation_adjustment,
     )
-
-
-def _abs_scaling_from_float(val: float) -> Callable:
-    assert val > 1
-    alpha = np.log(2) / np.log(val)
-
-    def alpha_scaling(r):
-        return r**alpha / (r**alpha + 1)
-
-    return alpha_scaling
 
 
 def _plot(
     Z: np.ndarray,
     fz: np.ndarray,
     extent: tuple[float, float, float, float],
-    # deprecated; plots use a fixed lightness scaling (cplot.scale_abs)
-    abs_scaling: float | Callable[[np.ndarray], np.ndarray] | None = None,
-    # Literal["auto"]
-    contours_abs: float | list[float] | None | str = "auto",
-    contours_arg: ArrayLike | None = (-np.pi / 2, 0, np.pi / 2, np.pi),
-    contour_arg_max_jump: float = 1.0,
-    emphasize_abs_contour_1: bool = True,
+    *,
+    num_arg_steps: int = 0,
+    abs_step_factor: float = 0,
     add_colorbars: bool | tuple[bool, bool] = True,
     colorbar_pad: tuple[float, float] = (0.2, 0.5),
     add_axes_labels: bool = True,
     saturation_adjustment: float = 1.28,
-    min_contour_length: float | None = None,
-    linewidth: float | None = None,
 ):
     assert Z.shape == fz.shape
-
-    # user -> plot() / Plotter.plot() -> _plot() -> _warn_abs_scaling()
-    _warn_abs_scaling(abs_scaling, stacklevel=4)
-    asc = _resolve_abs_scaling(abs_scaling)
+    _check(num_arg_steps, abs_step_factor)
 
     _plot_colors(
-        fz,
+        quantize(fz, num_arg_steps=num_arg_steps, abs_step_factor=abs_step_factor),
         extent,
-        asc,
         saturation_adjustment=saturation_adjustment,
     )
-
-    if isinstance(contours_abs, str) and contours_abs == "auto":
-        # contours at powers of 2, or at powers of the (deprecated) float abs_scaling
-        contours_abs = abs_scaling if isinstance(abs_scaling, (int, float)) else 2
-
-    if contours_abs is not None:
-        _plot_contour_abs(
-            Z,
-            fz,
-            contours=contours_abs,
-            emphasize_contour_1=emphasize_abs_contour_1,
-            alpha=0.4,
-            abs_scaling=asc,
-            min_contour_length=min_contour_length,
-            linewidth=linewidth,
-        )
-
-    if contours_arg is not None:
-        _plot_contour_arg(
-            Z,
-            fz,
-            angles=contours_arg,
-            saturation_adjustment=saturation_adjustment,
-            max_jump=contour_arg_max_jump,
-            alpha=0.4,
-            # Draw the arg contour lines a little lighter. This way, arg contours which
-            # dissolve into areas of nearly equal arg remain recognizable. (E.g., tan,
-            # zeta, erf,...).
-            lightness_adjustment=1.5,
-            min_contour_length=min_contour_length,
-            linewidth=linewidth,
-        )
 
     if add_axes_labels:
         plt.xlabel("Re(z)")
@@ -438,93 +264,18 @@ def _plot(
             labelpad=10,
         )
 
-    # colorbars?
     if isinstance(add_colorbars, bool):
         add_colorbars = (add_colorbars, add_colorbars)
 
-    ax = plt.gca()
-    divider = make_axes_locatable(ax)
+    divider = make_axes_locatable(plt.gca())
 
     if add_colorbars[0]:
-        cax1 = divider.append_axes("right", size="5%", pad=colorbar_pad[0])
-        # without abs contours, still label the colorbar at powers of 2
-        _add_colorbar_abs(cax1, asc, 2 if contours_abs is None else contours_abs)
+        cax = divider.append_axes("right", size="5%", pad=colorbar_pad[0])
+        _add_colorbar_abs(cax, abs_step_factor)
 
     if add_colorbars[1]:
-        cax2 = divider.append_axes("right", size="5%", pad=colorbar_pad[1])
-        _add_colorbar_arg(cax2, saturation_adjustment)
-    return plt
-
-
-# only show the absolute value
-def plot_abs(
-    *args,
-    add_colorbars: bool = True,
-    contours_abs: str | float | list[float] | None = "auto",
-    **kwargs,
-):
-    return plot(
-        *args,
-        contours_abs=contours_abs,
-        contours_arg=None,
-        emphasize_abs_contour_1=False,
-        add_colorbars=(add_colorbars, False),
-        saturation_adjustment=0.0,
-        **kwargs,
-    )
-
-
-# only show the phase, with some default value adjustments
-def plot_arg(*args, add_colorbars: bool = True, **kwargs):
-    return plot(
-        *args,
-        abs_scaling=_flat_lightness,
-        contours_abs=None,
-        contours_arg=None,
-        emphasize_abs_contour_1=False,
-        add_colorbars=(False, add_colorbars),
-        **kwargs,
-    )
-
-
-# "Phase plot" is a common name for this kind of plots
-plot_phase = plot_arg
-
-
-# only show the contours, no colors
-def plot_contours(
-    f: Callable[[np.ndarray], np.ndarray],
-    x_range: tuple[float, float, int],
-    y_range: tuple[float, float, int],
-    contours_abs: float | ArrayLike | None = 2,
-    contours_arg: ArrayLike | None = (-np.pi / 2, 0, np.pi / 2, np.pi),
-    contour_arg_max_jump: float = 1.0,
-    saturation_adjustment: float = 1.28,
-):
-    Z = _get_z_grid_for_image(x_range, y_range)
-
-    fz = _evaluate(f, Z)
-
-    if contours_arg is not None:
-        _plot_contour_arg(
-            Z,
-            fz,
-            angles=contours_arg,
-            saturation_adjustment=saturation_adjustment,
-            max_jump=contour_arg_max_jump,
-            alpha=1.0,
-            lightness_adjustment=1.5,
-        )
-
-    if contours_abs is not None:
-        _plot_contour_abs(
-            Z,
-            fz,
-            contours=contours_abs,
-            alpha=0.8,
-            color="0.7",
-            emphasize_contour_1=False,
-        )
-
-    plt.gca().set_aspect("equal")
+        # if it's the only colorbar, it gets the first pad
+        pad = colorbar_pad[1] if add_colorbars[0] else colorbar_pad[0]
+        cax = divider.append_axes("right", size="5%", pad=pad)
+        _add_colorbar_arg(cax, saturation_adjustment, num_arg_steps)
     return plt

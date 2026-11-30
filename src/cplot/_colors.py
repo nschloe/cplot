@@ -173,63 +173,54 @@ def get_srgb1(
     return np.moveaxis(srgb1, 0, -1)
 
 
+# OKLab -> XYZ100 <https://bottosson.github.io/posts/oklab/>
+# fmt: off
+_OKLAB_M1 = np.array([
+    [0.8189330101, 0.3618667424, -0.1288597137],
+    [0.0329845436, 0.9293118715, 0.0361456387],
+    [0.0482003018, 0.2643662691, 0.6338517070],
+])
+_OKLAB_M2 = np.array([
+    [0.2104542553, +0.7936177850, -0.0040720468],
+    [+1.9779984951, -2.4285922050, +0.4505937099],
+    [+0.0259040371, +0.7827717662, -0.8086757660],
+])
+# fmt: on
+_OKLAB_M1_INV = np.linalg.inv(_OKLAB_M1)
+_OKLAB_M2_INV = np.linalg.inv(_OKLAB_M2)
+
+
+def _xyz100_to_srgb_linear_matrix() -> np.ndarray:
+    # https://en.wikipedia.org/wiki/SRGB#The_forward_transformation_(CIE_XYZ_to_sRGB)
+    # https://www.color.org/srgb.pdf
+    # xyY of the sRGB primaries (columns: R, G, B)
+    x, y, Y = np.array(
+        [[0.64, 0.30, 0.15], [0.33, 0.60, 0.06], [0.2126, 0.7152, 0.0722]]
+    )
+    srgb_linear_to_xyz100 = np.array([Y / y * x, Y, Y / y * (1 - x - y)]) * 100
+    # The above values are given only approximately, resulting in the fact that
+    # SRGB(1.0, 1.0, 1.0) is only approximately mapped into the reference whitepoint
+    # D65. Add a correction here.
+    whitepoint_d65 = np.array([95.047, 100, 108.883])
+    srgb_linear_to_xyz100 *= (whitepoint_d65 / srgb_linear_to_xyz100.sum(axis=1))[
+        :, None
+    ]
+    return np.linalg.inv(srgb_linear_to_xyz100)
+
+
+_XYZ100_TO_SRGB_LINEAR = _xyz100_to_srgb_linear_matrix()
+
+
 def oklab_to_xyz100(lab: np.ndarray) -> np.ndarray:
-    M1 = np.array(
-        [
-            [0.8189330101, 0.3618667424, -0.1288597137],
-            [0.0329845436, 0.9293118715, 0.0361456387],
-            [0.0482003018, 0.2643662691, 0.6338517070],
-        ]
-    )
-    M1inv = np.linalg.inv(M1)
-    M2 = np.array(
-        [
-            [0.2104542553, +0.7936177850, -0.0040720468],
-            [+1.9779984951, -2.4285922050, +0.4505937099],
-            [+0.0259040371, +0.7827717662, -0.8086757660],
-        ]
-    )
-    M2inv = np.linalg.inv(M2)
-    return np.tensordot(M1inv, np.tensordot(M2inv, lab, axes=1) ** 3, axes=1) * 100
-
-
-def _xyy_to_xyz100(xyy: np.ndarray) -> np.ndarray:
-    x, y, Y = xyy
-    return np.array([Y / y * x, Y, Y / y * (1 - x - y)]) * 100
+    lms = np.tensordot(_OKLAB_M2_INV, lab, axes=1) ** 3
+    return np.tensordot(_OKLAB_M1_INV, lms, axes=1) * 100
 
 
 def xyz100_to_srgb_linear(xyz: np.ndarray) -> np.ndarray:
-    primaries_xyy = np.array(
-        [
-            [0.64, 0.33, 0.2126],
-            [0.30, 0.60, 0.7152],
-            [0.15, 0.06, 0.0722],
-        ]
-    )
-    invM = _xyy_to_xyz100(primaries_xyy.T)
-    whitepoint_correction = True
-    if whitepoint_correction:
-        # The above values are given only approximately, resulting in the fact that
-        # SRGB(1.0, 1.0, 1.0) is only approximately mapped into the reference
-        # whitepoint D65. Add a correction here.
-        whitepoints_cie1931_d65 = np.array([95.047, 100, 108.883])
-        correction = whitepoints_cie1931_d65 / np.sum(invM, axis=1)
-        invM = (invM.T * correction).T
-    invM /= 100
-
-    # https://en.wikipedia.org/wiki/SRGB#The_forward_transformation_(CIE_XYZ_to_sRGB)
-    # https://www.color.org/srgb.pdf
-    xyz = np.asarray(xyz)
-    out = np.linalg.solve(invM, xyz.reshape(3, -1)).reshape(xyz.shape) / 100
-    out = out.clip(0.0, 1.0)
-    return out
+    return np.tensordot(_XYZ100_TO_SRGB_LINEAR, xyz, axes=1).clip(0.0, 1.0)
 
 
 def xyz100_to_srgb1(xyz: np.ndarray) -> np.ndarray:
     srgb = xyz100_to_srgb_linear(xyz)
-    # gamma correction:
-    a = 0.055
-    is_smaller = srgb <= 0.0031308
-    srgb[is_smaller] *= 12.92
-    srgb[~is_smaller] = (1 + a) * srgb[~is_smaller] ** (1 / 2.4) - a
-    return srgb
+    # gamma correction
+    return np.where(srgb <= 0.0031308, 12.92 * srgb, 1.055 * srgb ** (1 / 2.4) - 0.055)
