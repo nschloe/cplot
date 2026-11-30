@@ -31,12 +31,10 @@ def _get_z_grid_for_image(
 def _plot_colors(
     fz,
     extent,
-    abs_scaling: Callable[[np.ndarray], np.ndarray] | None = None,
     saturation_adjustment: float = 1.28,
 ):
     rgb_vals = get_srgb1(
         fz,
-        abs_scaling=abs_scaling,
         saturation_adjustment=saturation_adjustment,
     )
 
@@ -234,11 +232,6 @@ def plot(
     )
 
 
-def _flat_lightness(r: np.ndarray) -> np.ndarray:
-    # constant lightness, used for plot_arg()
-    return np.full_like(r, 0.5, dtype=float)
-
-
 def _plot(
     Z: np.ndarray,
     fz: np.ndarray,
@@ -250,8 +243,6 @@ def _plot(
     colorbar_pad: tuple[float, float] = (0.2, 0.5),
     add_axes_labels: bool = True,
     saturation_adjustment: float = 1.28,
-    # constant lightness, for plot_arg()
-    flat_lightness: bool = False,
 ):
     assert Z.shape == fz.shape
     _check(num_arg_steps, abs_step_factor)
@@ -259,7 +250,6 @@ def _plot(
     _plot_colors(
         quantize(fz, num_arg_steps=num_arg_steps, abs_step_factor=abs_step_factor),
         extent,
-        _flat_lightness if flat_lightness else None,
         saturation_adjustment=saturation_adjustment,
     )
 
@@ -284,62 +274,8 @@ def _plot(
         _add_colorbar_abs(cax, abs_step_factor)
 
     if add_colorbars[1]:
-        # if it's the only colorbar, it's the first one
+        # if it's the only colorbar, it gets the first pad
         pad = colorbar_pad[1] if add_colorbars[0] else colorbar_pad[0]
         cax = divider.append_axes("right", size="5%", pad=pad)
         _add_colorbar_arg(cax, saturation_adjustment, num_arg_steps)
     return plt
-
-
-def plot_abs(
-    f: Callable[[np.ndarray], np.ndarray],
-    x_range: _Range,
-    y_range: _Range,
-    *,
-    abs_step_factor: float = 0,
-    add_colorbars: bool = True,
-    colorbar_pad: tuple[float, float] = (0.2, 0.5),
-    add_axes_labels: bool = True,
-):
-    """Plot only the absolute value of f (grey lightness), like plot()."""
-    Z = _get_z_grid_for_image(x_range, y_range)
-    return _plot(
-        Z,
-        _evaluate(f, Z),
-        (x_range[0], x_range[1], y_range[0], y_range[1]),
-        abs_step_factor=abs_step_factor,
-        add_colorbars=(add_colorbars, False),
-        colorbar_pad=colorbar_pad,
-        add_axes_labels=add_axes_labels,
-        saturation_adjustment=0.0,
-    )
-
-
-def plot_arg(
-    f: Callable[[np.ndarray], np.ndarray],
-    x_range: _Range,
-    y_range: _Range,
-    *,
-    num_arg_steps: int = 0,
-    add_colorbars: bool = True,
-    colorbar_pad: tuple[float, float] = (0.2, 0.5),
-    add_axes_labels: bool = True,
-    saturation_adjustment: float = 1.28,
-):
-    """Plot only the argument of f (phase portrait, constant lightness), like plot()."""
-    Z = _get_z_grid_for_image(x_range, y_range)
-    return _plot(
-        Z,
-        _evaluate(f, Z),
-        (x_range[0], x_range[1], y_range[0], y_range[1]),
-        num_arg_steps=num_arg_steps,
-        add_colorbars=(False, add_colorbars),
-        colorbar_pad=colorbar_pad,
-        add_axes_labels=add_axes_labels,
-        saturation_adjustment=saturation_adjustment,
-        flat_lightness=True,
-    )
-
-
-# "Phase plot" is a common name for this kind of plots
-plot_phase = plot_arg

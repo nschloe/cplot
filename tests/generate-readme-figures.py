@@ -189,11 +189,23 @@ plt.savefig(plot_dir / "siam.png", transparent=True, bbox_inches="tight")
 plt.clf()
 
 n = 400
-cplot.plot_abs(lambda z: np.sin(z**3) / z, (-2, 2, n), (-2, 2, n))
+# only the absolute value: no colors
+cplot.plot(
+    lambda z: np.sin(z**3) / z,
+    (-2, 2, n),
+    (-2, 2, n),
+    saturation_adjustment=0.0,
+    add_colorbars=(True, False),
+)
 plt.savefig(plot_dir / "sinz3z-abs.png", bbox_inches="tight")
 plt.clf()
 
-cplot.plot_arg(lambda z: np.sin(z**3) / z, (-2, 2, n), (-2, 2, n))
+# only the argument (phase portrait): constant lightness
+p = cplot.Plotter((-2, 2, n), (-2, 2, n))
+rgb = cplot.get_srgb1(np.sin(p.Z**3) / p.Z, abs_scaling=lambda r: np.full_like(r, 0.5))
+plt.imshow(rgb, extent=p.extent, origin="lower")
+plt.xlabel("Re(z)")
+plt.ylabel("Im(z)", rotation="horizontal", labelpad=10)
 plt.savefig(plot_dir / "sinz3z-arg.png", bbox_inches="tight")
 plt.clf()
 

@@ -1,7 +1,7 @@
 from importlib.metadata import version
 
 from ._colors import get_srgb1, scale_abs, scale_abs_inv
-from ._main import Plotter, plot, plot_abs, plot_arg, plot_phase
+from ._main import Plotter, plot
 from ._riemann_sphere import riemann_sphere
 from ._tri import tripcolor
 
@@ -12,9 +12,6 @@ __all__ = [
     "scale_abs",
     "scale_abs_inv",
     "plot",
-    "plot_arg",
-    "plot_abs",
-    "plot_phase",
     #
     "riemann_sphere",
     #

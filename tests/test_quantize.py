@@ -113,10 +113,3 @@ def test_colorbars_unquantized():
     ax_abs, ax_arg = plt.gcf().axes[1:]
     _, counts = np.unique(_colorbar_colors(ax_arg), axis=0, return_counts=True)
     assert np.all(counts <= 2)
-
-
-def test_plot_abs_arg():
-    plt.figure()
-    cplot.plot_abs(np.sin, (-1, 1, 50), (-1, 1, 50), abs_step_factor=10)
-    plt.figure()
-    cplot.plot_arg(np.sin, (-1, 1, 50), (-1, 1, 50), num_arg_steps=8)
