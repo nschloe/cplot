@@ -1,4 +1,4 @@
-version := `python3 -c "from src.cplot.__about__ import __version__; print(__version__)"`
+version := `python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])"`
 
 default:
 	@echo "\"just publish\"?"
@@ -6,7 +6,7 @@ default:
 publish: clean
 	@if [ "$(git rev-parse --abbrev-ref HEAD)" != "main" ]; then exit 1; fi
 	gh release create "v{{version}}"
-	python3 -m build --sdist --wheel .
+	uv build
 	twine upload dist/*
 
 clean:
@@ -14,10 +14,12 @@ clean:
 	@rm -rf src/*.egg-info/ build/ dist/ .tox/
 
 format:
-	isort .
-	black .
-	blacken-docs README.md
+	ruff check --fix .
+	ruff format .
 
 lint:
-	black --check .
-	flake8 .
+	ruff check .
+	ruff format --check .
+
+test:
+	uv run --group test --extra all pytest --codeblocks
