@@ -80,7 +80,5 @@ def show_test_function(variant="a", res=201):
         f,
         (-5, +5, res),
         (-5, +5, res),
-        contours_abs=None,
-        contours_arg=None,
     )
     plt.show()

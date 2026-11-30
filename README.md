@@ -32,25 +32,22 @@ plt = cplot.plot(
     f,
     (-2.0, +2.0, 400),
     (-2.0, +2.0, 400),
-    # contours_abs=2.0,
-    # contours_arg=(-np.pi / 2, 0, np.pi / 2, np.pi),
-    # emphasize_abs_contour_1: bool = True,
+    # num_arg_steps: int = 0,
+    # abs_step_factor: float = 0,
     # add_colorbars: bool = True,
     # add_axes_labels: bool = True,
     # saturation_adjustment: float = 1.28,
-    # min_contour_length = None,
-    # linewidth = None,
 )
 plt.show()
 ```
 
-Historically, plotting of complex functions was in one of three ways
+Historically, plotting of complex functions was mostly in one of two ways
 
-| <img src="https://nschloe.github.io/cplot/sinz3z-abs.png" width="70%"> | <img src="https://nschloe.github.io/cplot/sinz3z-arg.png" width="70%"> | <img src="https://nschloe.github.io/cplot/sinz3z-contours.png" width="70%"> |
-| :--------------------------------------------------------------------: | :--------------------------------------------------------------------: | :-------------------------------------------------------------------------: |
-|          Only show the absolute value; sometimes as a 3D plot          |   Only show the phase/the argument in a color wheel (phase portrait)   |                   Show contour lines for both arg and abs                   |
+| <img src="https://nschloe.github.io/cplot/sinz3z-abs.png" width="70%"> | <img src="https://nschloe.github.io/cplot/sinz3z-arg.png" width="70%"> |
+| :--------------------------------------------------------------------: | :--------------------------------------------------------------------: |
+|          Only show the absolute value; sometimes as a 3D plot          |   Only show the phase/the argument in a color wheel (phase portrait)   |
 
-Combining all three of them gives you a _cplot_:
+Combining them gives you a _cplot_:
 
 <p align="center">
   <img src="https://nschloe.github.io/cplot/sinz3z.png" width="60%">
@@ -68,10 +65,41 @@ Features of this software:
   `abs(1/z)` is exactly as light as `abs(z)` is dark. The scaling has fat tails, so
   lightness keeps changing over many orders of magnitude instead of saturating to
   pure black/white (see `cplot.scale_abs`).
-- The contour `abs(z) == 1` is emphasized, other abs contours are at 2, 4, 8, etc. and
-  1/2, 1/4, 1/8, etc., respectively. This makes it easy to tell the absolte value
-  precisely.
 - For `arg(z) == 0`, the color is red, for `arg(z) == pi/2` it's yellow/olive, for `arg(z) = pi` it's teal, and for `arg(z) = -pi / 2` it's violet (the conventional red → yellow → green → cyan → blue → magenta direction).
+
+#### Steps
+
+To read off values precisely, the colors can be quantized in arg and/or abs direction:
+
+```python
+import numpy as np
+
+import cplot
+
+plt = cplot.plot(
+    lambda z: np.sin(z**3) / z,
+    (-2.0, +2.0, 400),
+    (-2.0, +2.0, 400),
+    num_arg_steps=16,
+    abs_step_factor=2,
+)
+plt.show()
+```
+
+<p align="center">
+  <img src="https://nschloe.github.io/cplot/sinz3z-steps.png" width="60%">
+</p>
+
+- `num_arg_steps` is the number of hues per full turn. The edges between them sit at
+  `arg(z) == k * 2 * pi / num_arg_steps`; for multiples of 4, they include
+  `0`, `pi / 2`, `pi`, and `-pi / 2`.
+- `abs_step_factor` gives a new lightness step every time `abs(z)` grows by that
+  factor, i.e., the edges sit at `abs(z) == abs_step_factor ** k`. These are the
+  ticks of the abs colorbar.
+
+Both default to 0 (no quantization). The colorbars are quantized in the same way. The
+steps are antialiased, and where they would get narrower than a few pixels, e.g., close
+to zeros and poles, the coloring smoothly turns back to the unquantized one.
 
 Other useful functions:
 

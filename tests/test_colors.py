@@ -1,7 +1,4 @@
-import matplotlib.pyplot as plt
 import numpy as np
-import pytest
-from matplotlib.colors import to_rgb
 
 import cplot
 from cplot._colors import (
@@ -11,7 +8,6 @@ from cplot._colors import (
     lightness_r,
     srgb1_grey,
 )
-from cplot._main import _contour_abs_colors
 
 R = 10.0 ** np.linspace(-30, 30, 241)
 
@@ -80,58 +76,9 @@ def test_grey_colorbar_is_grey():
     assert np.allclose(rgb[:, 1], srgb1_grey(lightness_r(s)), atol=1e-3)
 
 
-@pytest.mark.parametrize("alpha", [0.2, 0.4, 0.8])
-def test_contour_contrast_is_constant(alpha):
-    # grey line blended over the grey background at its level: lightness difference
-    # is the same for all levels
-    levels = 2.0 ** np.arange(-20, 21)
-    sign = np.where(levels <= 1, 1.0, -1.0)
-    line = np.array(
-        [
-            to_rgb(c)[0]
-            for c in _contour_abs_colors(levels, cplot.scale_abs, alpha, sign)
-        ]
-    )
-    lr_bg = lightness_r(cplot.scale_abs(levels))
-    bg = srgb1_grey(lr_bg)
-    mixed = (1 - alpha) * bg + alpha * line
-    # invert srgb1_grey numerically
-    grid = np.linspace(0, 1, 100001)
-    lr_mixed = np.interp(mixed, srgb1_grey(grid), grid)
-    contrast = (lr_mixed - lr_bg) * sign
-    if alpha >= 0.4:
-        assert np.allclose(contrast, 0.09, atol=0.002)
-    else:
-        # low opacity can't reach the target everywhere, but never flips
-        assert np.all(contrast > 0)
-
-
 def test_constant_function():
     cplot.plot(lambda z: 2.0, (-1, 1, 20), (-1, 1, 20))
 
 
-def test_contours_abs_none():
-    plt.figure()
-    cplot.plot(np.sin, (-1, 1, 50), (-1, 1, 50), contours_abs=None, contours_arg=None)
-    assert len(plt.gcf().axes[0].collections) == 0
-
-
-def test_colorbar_labels_for_list():
-    plt.figure()
-    cplot.plot(np.sin, (-1, 1, 50), (-1, 1, 50), contours_abs=[0.5, 2])
-    labels = [t.get_text() for t in plt.gcf().axes[1].get_yticklabels()]
-    assert labels == ["0", "0.5", "2", "∞"]
-
-
 def test_plot_phase_is_arg():
     assert cplot.plot_phase is cplot.plot_arg
-
-
-def test_tricontour_abs_nan():
-    import matplotlib.tri as tri
-
-    x, y = np.meshgrid(np.linspace(-1, 1, 10), np.linspace(-1, 1, 10))
-    x, y = x.ravel(), y.ravel()
-    fz = x + 1j * y
-    fz[0] = np.nan
-    cplot.tricontour_abs(tri.Triangulation(x, y), fz)
