@@ -1,7 +1,12 @@
+"""Visual tests of cplot's color map, after Peter Kovesi.
+
+uv run tools/benchmark.py
+"""
+
 import matplotlib.pyplot as plt
 import numpy as np
 
-from ._main import plot
+from cplot import plot
 
 
 def show_kovesi_test_image(cmap):
@@ -82,3 +87,8 @@ def show_test_function(variant="a", res=201):
         (-5, +5, res),
     )
     plt.show()
+
+
+if __name__ == "__main__":
+    for variant in "abc":
+        show_test_function(variant)
