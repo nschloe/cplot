@@ -65,9 +65,13 @@ def scale_abs(r: ArrayLike) -> np.ndarray:
     """Map |f| in [0, infinity] to lightness s in [0, 1], s(1/r) = 1 - s(r)."""
     r = np.asarray(r, dtype=float)
     with np.errstate(divide="ignore"):
-        x = np.log(r)
+        return scale_log_abs(np.log(r))
+
+
+def scale_log_abs(x: ArrayLike) -> np.ndarray:
+    """scale_abs(exp(x)); also for |f| beyond the floating point range."""
     # σ(t) = (1 + tanh(t / 2)) / 2 is numerically stable for all t
-    return 0.5 * (1.0 + np.tanh(0.5 * np.arcsinh(0.5 * x)))
+    return 0.5 * (1.0 + np.tanh(0.5 * np.arcsinh(0.5 * np.asarray(x, dtype=float))))
 
 
 def scale_abs_inv(s: ArrayLike) -> np.ndarray:
