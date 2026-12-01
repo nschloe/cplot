@@ -99,44 +99,29 @@ def _add_colorbar_abs(cax, abs_step_factor: float = 0):
     cb0.set_label("abs", rotation=0, ha="center", va="top")
     cb0.ax.yaxis.set_label_coords(0.5, -0.03)
 
-    # Ticks at powers of the step factor (i.e., at step edges), or of 10 without
-    # quantization. Because of the fat tails of the lightness scaling, the exponents
-    # grow along the bar (e.g., 1, 3, 10, 30) so that the ticks cover all of it.
-    base = abs_step_factor if abs_step_factor else 10
-    ks = _abs_tick_exponents(base)
-    ks = [-k for k in reversed(ks)] + [0] + ks
-    cb0.set_ticks([0.0, *scale_log_abs(np.array(ks) * np.log(base)), 1.0])
-    cb0.set_ticklabels(["$0$", *[_power_label(base, k) for k in ks], "$\\infty$"])
-
-
-# where the positive abs ticks should be on the colorbar (|f| = 1 is at 0.5)
-_ABS_TICK_TARGETS = (0.62, 0.74, 0.86, 0.95)
-
-
-def _abs_tick_exponents(base: float) -> list[int]:
-    """Exponents k from the sequence 1, 2, 3, 5, 10, 20, 30, 50, 100, ... such that
-    base**k is close to the target positions on the abs colorbar."""
-    nice = [m * 10**e for e in range(7) for m in (1, 2, 3, 5)]
-    pos = scale_log_abs(np.array(nice) * np.log(base))
-    ks = {nice[int(np.argmin(np.abs(pos - t)))] for t in _ABS_TICK_TARGETS}
-    return sorted(ks)
+    # Only label what a reader can actually make out in a colored plot: 0, 1, and
+    # infinity, i.e., darker or lighter than the mid-tone. With quantization, the ticks
+    # around 1 additionally show the step factor.
+    if abs_step_factor:
+        ks = [-1, 0, 1]
+        cb0.set_ticks(
+            [0.0, *scale_log_abs(np.array(ks) * np.log(abs_step_factor)), 1.0]
+        )
+        labels = [_power_label(abs_step_factor, k) for k in ks]
+    else:
+        cb0.set_ticks([0.0, 0.5, 1.0])
+        labels = ["$1$"]
+    cb0.set_ticklabels(["$0$", *labels, "$\\infty$"])
 
 
 def _power_label(base: float, k: int) -> str:
-    """base**k for the colorbar: plain numbers (or fractions) for small integer
-    powers, e.g., 8, 1/8, 10, and exponent notation otherwise, e.g., 2^{10}."""
+    """base**k for k in {-1, 0, 1}, e.g., 1/2, 1, 2, or 10^{-10}, 1, 10^{10}."""
     if k == 0:
         return "$1$"
-    if float(base).is_integer() and base ** abs(k) < 100:
-        n = int(base) ** abs(k)
-        return f"${n}$" if k > 0 else f"$\\frac{{1}}{{{n}}}$"
     m = np.log10(base)
-    if m >= 1 and m.is_integer():
-        # powers of 10, e.g., base 1e10
+    if m >= 2 and m.is_integer():
         return f"$10^{{{int(m) * k}}}$"
-    if abs(k) == 1:
-        return f"${base:g}$" if k > 0 else f"$\\frac{{1}}{{{base:g}}}$"
-    return f"${base:g}^{{{k}}}$"
+    return f"${base:g}$" if k > 0 else f"$\\frac{{1}}{{{base:g}}}$"
 
 
 _Range = tuple[float, float, int]

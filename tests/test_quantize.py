@@ -100,23 +100,11 @@ def test_plot_and_colorbars():
     # the arg colorbar has exactly 12 hues (plus a few antialiasing samples)
     cols, counts = np.unique(_colorbar_colors(ax_arg), axis=0, return_counts=True)
     assert np.sum(counts > 5) == 12
-    # the abs colorbar is stepped, too, and labeled at the step edges
+    # the abs colorbar is stepped, too, and labeled around 1 to show the step factor
     cols, counts = np.unique(_colorbar_colors(ax_abs), axis=0, return_counts=True)
     assert np.sum(counts > 5) >= 7
     labels = [t.get_text() for t in ax_abs.get_yticklabels()]
-    assert labels == [
-        "$0$",
-        "$2^{-30}$",
-        "$2^{-10}$",
-        "$\\frac{1}{8}$",
-        "$\\frac{1}{2}$",
-        "$1$",
-        "$2$",
-        "$8$",
-        "$2^{10}$",
-        "$2^{30}$",
-        "$\\infty$",
-    ]
+    assert labels == ["$0$", "$\\frac{1}{2}$", "$1$", "$2$", "$\\infty$"]
 
 
 def test_colorbars_unquantized():
@@ -132,19 +120,25 @@ def test_abs_ticks_unquantized():
     cplot.plot(np.sin, (-1, 1, 50), (-1, 1, 50))
     ax_abs = plt.gcf().axes[1]
     labels = [t.get_text() for t in ax_abs.get_yticklabels()]
-    assert labels[4:] == ["$1$", "$10$", "$10^{3}$", "$10^{10}$", "$\\infty$"]
-    # spread over the bar, not bunched in the middle
+    assert labels == ["$0$", "$1$", "$\\infty$"]
+    assert np.allclose(ax_abs.get_yticks(), [0.0, 0.5, 1.0])
+
+
+@pytest.mark.parametrize(
+    "base,expected",
+    [
+        (2, ["$\\frac{1}{2}$", "$1$", "$2$"]),
+        (1.5, ["$\\frac{1}{1.5}$", "$1$", "$1.5$"]),
+        (10, ["$\\frac{1}{10}$", "$1$", "$10$"]),
+        (1e10, ["$10^{-10}$", "$1$", "$10^{10}$"]),
+    ],
+)
+def test_abs_ticks_quantized(base, expected):
+    plt.figure()
+    cplot.plot(np.sin, (-1, 1, 50), (-1, 1, 50), abs_step_factor=base)
+    ax_abs = plt.gcf().axes[1]
+    labels = [t.get_text() for t in ax_abs.get_yticklabels()]
+    assert labels == ["$0$", *expected, "$\\infty$"]
+    # symmetric around |f| = 1 in the middle of the bar
     ticks = ax_abs.get_yticks()
-    assert np.all(np.diff(ticks) > 0.03)
-    assert ticks[1] < 0.1 and ticks[-2] > 0.9
-
-
-@pytest.mark.parametrize("base", [1.01, 1.5, 2, 3, 10, 1e10])
-def test_abs_tick_exponents(base):
-    from cplot._colors import scale_log_abs
-    from cplot._main import _abs_tick_exponents
-
-    ks = _abs_tick_exponents(base)
-    assert ks == sorted(set(ks)) and ks[0] >= 1
-    pos = scale_log_abs(np.array(ks) * np.log(base))
-    assert np.all((pos > 0.55) & (pos < 0.99))
+    assert np.isclose(ticks[2], 0.5) and np.isclose(ticks[1] + ticks[3], 1.0)

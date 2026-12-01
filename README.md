@@ -85,8 +85,9 @@ plt.show()
   `arg(z) == k * 2 * pi / num_arg_steps`; for multiples of 4, they include
   `0`, `pi / 2`, `pi`, and `-pi / 2`.
 - `abs_step_factor` gives a new lightness step every time `abs(z)` grows by that
-  factor, i.e., the edges sit at `abs(z) == abs_step_factor ** k`. These are the
-  ticks of the abs colorbar.
+  factor, i.e., the edges sit at `abs(z) == abs_step_factor ** k`. The abs
+  colorbar is labeled at `1 / abs_step_factor`, `1`, and `abs_step_factor` to show
+  the step size.
 
 Both default to 0 (no quantization). The colorbars are quantized in the same way. The
 steps are antialiased, and where they would get narrower than a few pixels, e.g., close
