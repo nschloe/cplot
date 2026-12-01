@@ -12,6 +12,7 @@ max-complexity = 18
 
 [project]
 name = "cplot"
+version = "0.10.1"
 authors = [{ name = "Nico Schlömer", email = "nico.schloemer@gmail.com" }]
 description = "Plot complex-valued functions"
 readme = "README.md"
@@ -33,7 +34,6 @@ classifiers = [
   "Topic :: Scientific/Engineering",
   "Topic :: Scientific/Engineering :: Visualization",
 ]
-version = "0.10.0"
 requires-python = ">=3.10"
 dependencies = ["matplotlib", "numpy >= 1.20.0"]
 
