@@ -6,7 +6,6 @@
 [![PyPi Version](https://img.shields.io/pypi/v/cplot.svg?style=flat-square)](https://pypi.org/project/cplot)
 [![PyPI pyversions](https://img.shields.io/pypi/pyversions/cplot.svg?style=flat-square)](https://pypi.org/pypi/cplot/)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.5599493.svg)](https://doi.org/10.5281/zenodo.5599493)
-[![ci](https://github.com/nschloe/cplot/actions/workflows/tests.yml/badge.svg)](https://github.com/nschloe/cplot/actions/workflows/tests.yml)
 
 cplot helps plotting complex-valued functions in a visually appealing manner.
 
@@ -40,14 +39,6 @@ plt = cplot.plot(
 )
 plt.show()
 ```
-
-Historically, plotting of complex functions was mostly in one of two ways
-
-| <img src="https://nschloe.github.io/cplot/sinz3z-abs.png" width="70%"> | <img src="https://nschloe.github.io/cplot/sinz3z-arg.png" width="70%"> |
-| :--------------------------------------------------------------------: | :--------------------------------------------------------------------: |
-|          Only show the absolute value; sometimes as a 3D plot          |   Only show the phase/the argument in a color wheel (phase portrait)   |
-
-Combining them gives you a _cplot_:
 
 <p align="center">
   <img src="https://nschloe.github.io/cplot/sinz3z.png" width="60%">
@@ -278,18 +269,6 @@ All plots are created with default settings.
 | [Lambert series](https://en.wikipedia.org/wiki/Lambert_series) with 1s |                  Lambert series with von-Mangoldt-coefficients                   |                  Lambert series with Liouville-coefficients                   |
 
 </details>
-
-### Testing
-
-To run the cplot unit tests, check out this repository and run
-
-```
-uv run --group test --extra all pytest --codeblocks
-```
-
-The README figures are created with `tests/generate-readme-figures.py` (written to
-`plots/`). On every push to `main`, the `pages` workflow regenerates them and publishes
-them, together with `assets/`, to <https://nschloe.github.io/cplot/>.
 
 ### Similar projects and further reading
 
