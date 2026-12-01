@@ -3,11 +3,13 @@ version := `python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml'
 default:
 	@echo "\"just publish\"?"
 
-publish: clean
+publish: release
+
+# Building and uploading to PyPI happens on GitHub Actions, see
+# .github/workflows/release.yml.
+release:
 	@if [ "$(git rev-parse --abbrev-ref HEAD)" != "main" ]; then exit 1; fi
 	gh release create "v{{version}}"
-	uv build
-	twine upload dist/*
 
 clean:
 	@find . | grep -E "(__pycache__|\.pyc|\.pyo$)" | xargs rm -rf
