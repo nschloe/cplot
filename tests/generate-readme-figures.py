@@ -1,31 +1,48 @@
 import math
+import multiprocessing
+import sys
+import time
 from pathlib import Path
 from typing import Callable
 
+import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
 import scipyx as spx
 from mpmath import fp
+from mpmath.libmp import NoConvergence
 from scipy.special import (
     airy,
     airye,
+    dawsn,
     digamma,
+    ellipj,
     erf,
     exp1,
     expi,
     fresnel,
     gamma,
+    gammaln,
     hankel1,
     hankel2,
+    hyp0f1,
+    hyp1f1,
+    hyp2f1,
+    iv,
     jn,
+    kv,
     lambertw,
     loggamma,
+    shichi,
     sici,
     wofz,
     yv,
 )
 
 import cplot
+
+# non-interactive backend; X11 backends don't survive the fork() below
+matplotlib.use("agg")
 
 # gray to improve visibility on github's dark background
 _gray = "#969696"
@@ -38,6 +55,10 @@ style = {
 }
 plt.style.use(style)
 
+# Optionally only render the given gallery files, e.g.,
+#   python tests/generate-readme-figures.py zeta.png gamma.png
+only = set(sys.argv[1:])
+
 plot_dir = Path(__file__).resolve().parent / ".." / "plots"
 plot_dir.mkdir(exist_ok=True)
 
@@ -46,8 +67,13 @@ def _wrap(fun: Callable) -> Callable:
     def wrapped_fun(z):
         z = np.asarray(z)
         z_shape = z.shape
-        out = np.array([fun(complex(val)) for val in z.flatten()])
-        return out.reshape(z_shape)
+        out = []
+        for val in z.flatten():
+            try:
+                out.append(complex(fun(complex(val))))
+            except (ValueError, ZeroDivisionError, OverflowError, NoConvergence):
+                out.append(np.nan)
+        return np.array(out).reshape(z_shape)
 
     return wrapped_fun
 
@@ -179,49 +205,238 @@ def bernoulli(z):
     return -z * zeta(1 - z)
 
 
-# First function from the SIAM-100-digit challenge
-# <https://en.wikipedia.org/wiki/Hundred-dollar,_Hundred-digit_Challenge_problems>
-n = 401
-cplot.plot(
-    lambda z: np.cos(np.log(z) / z) / z, (-1, 1, n), (-1, 1, n), abs_step_factor=10.0
-)
-plt.savefig(plot_dir / "siam.png", transparent=True, bbox_inches="tight")
-plt.clf()
+def dirichlet_beta(z):
+    """
+    https://en.wikipedia.org/wiki/Dirichlet_beta_function
 
-n = 400
-# only the absolute value: no colors
-cplot.plot(
-    lambda z: np.sin(z**3) / z,
-    (-2, 2, n),
-    (-2, 2, n),
-    saturation_adjustment=0.0,
-    add_colorbars=(True, False),
-)
-plt.savefig(plot_dir / "sinz3z-abs.png", bbox_inches="tight")
-plt.clf()
+    Dirichlet L-function of the nontrivial character mod 4.
+    """
+    return 4 ** (-z) * (hurwitz_zeta(z, 1 / 4) - hurwitz_zeta(z, 3 / 4))
 
-# only the argument (phase portrait): constant lightness
-p = cplot.Plotter((-2, 2, n), (-2, 2, n))
-rgb = cplot.get_srgb1(np.sin(p.Z**3) / p.Z, abs_scaling=lambda r: np.full_like(r, 0.5))
-plt.imshow(rgb, extent=p.extent, origin="lower")
-plt.xlabel("Re(z)")
-plt.ylabel("Im(z)", rotation="horizontal", labelpad=10)
-plt.savefig(plot_dir / "sinz3z-arg.png", bbox_inches="tight")
-plt.clf()
 
-cplot.plot(
-    lambda z: np.sin(z**3) / z,
-    (-2, 2, n),
-    (-2, 2, n),
-    num_arg_steps=16,
-    abs_step_factor=2,
-)
-plt.savefig(plot_dir / "sinz3z-steps.png", transparent=True, bbox_inches="tight")
-plt.clf()
+def dirichlet_l3(z):
+    """
+    Dirichlet L-function of the nontrivial character mod 3.
+    """
+    return 3 ** (-z) * (hurwitz_zeta(z, 1 / 3) - hurwitz_zeta(z, 2 / 3))
 
-cplot.plot(lambda z: np.sin(z**3) / z, (-2, 2, n), (-2, 2, n))
-plt.savefig(plot_dir / "sinz3z.png", transparent=True, bbox_inches="tight")
-plt.clf()
+
+def inside_unit_disk(fun: Callable) -> Callable:
+    """Evaluate fun only inside the unit disk; nan outside."""
+
+    def wrapped(z):
+        out = np.full(z.shape, np.nan, dtype=complex)
+        mask = np.abs(z) < 1
+        out[mask] = fun(z[mask])
+        return out
+
+    return wrapped
+
+
+def lacunary_2k(z):
+    # https://en.wikipedia.org/wiki/Lacunary_function
+    return sum(z ** (2**k) for k in range(20))
+
+
+def lacunary_kfact(z):
+    return sum(z ** math.factorial(k) for k in range(1, 9))
+
+
+def blaschke(z):
+    # https://en.wikipedia.org/wiki/Blaschke_product
+    out = np.ones_like(z)
+    for a in [0.0, 0.5, -0.3 + 0.6j, -0.4 - 0.5j, 0.7j * np.exp(0.3j)]:
+        out *= (z - a) / (1 - np.conj(a) * z)
+    return out
+
+
+def _divisor_sum(k: int, n: int) -> int:
+    return sum(d**k for d in range(1, n + 1) if n % d == 0)
+
+
+def eisenstein(k: int, c: float, num_terms: int = 150) -> Callable:
+    """
+    Eisenstein series E_k = 1 + c * sum sigma_{k-1}(n) q^n as a function of the nome q
+    https://en.wikipedia.org/wiki/Eisenstein_series
+    """
+    sigma = [_divisor_sum(k - 1, n) for n in range(1, num_terms + 1)]
+
+    def fun(q):
+        out = np.ones_like(q)
+        qn = np.ones_like(q)
+        for s in sigma:
+            qn = qn * q
+            out += c * s * qn
+        return out
+
+    return fun
+
+
+def modular_discriminant(q, num_terms: int = 150):
+    # https://en.wikipedia.org/wiki/Modular_discriminant
+    out = q.copy()
+    qn = np.ones_like(q)
+    for _ in range(num_terms):
+        qn = qn * q
+        out *= (1 - qn) ** 24
+    return out
+
+
+def modular_lambda(tau):
+    # https://en.wikipedia.org/wiki/Modular_lambda_function
+    def fun(t):
+        q = fp.exp(1j * fp.pi * t)
+        return (fp.jtheta(2, 0, q) / fp.jtheta(3, 0, q)) ** 4
+
+    return _wrap(fun)(tau)
+
+
+def exp_taylor_szego(z, n: int = 30):
+    """
+    n-th Taylor polynomial of exp, evaluated at n*z and divided by exp(n*z). Its zeros
+    approach the Szegő curve |z exp(1 - z)| = 1.
+    https://en.wikipedia.org/wiki/Szeg%C5%91_limit_theorems
+    """
+    w = n * z
+    out = np.zeros_like(w)
+    term = np.ones_like(w)
+    for k in range(n + 1):
+        out += term
+        term = term * w / (k + 1)
+    return out * np.exp(-w)
+
+
+def pade_exp(z, m: int = 5):
+    # [m/m] Padé approximant of exp
+    # https://en.wikipedia.org/wiki/Pad%C3%A9_table#Exponential_function
+    c = [
+        math.factorial(2 * m - k)
+        * math.factorial(m)
+        / math.factorial(k)
+        / math.factorial(m - k)
+        for k in range(m + 1)
+    ]
+    p = np.polynomial.polynomial.polyval(z, c)
+    q = np.polynomial.polynomial.polyval(-z, c)
+    return p / q
+
+
+_kac_coefficients = np.random.default_rng(0).standard_normal(51)
+
+
+def kac_polynomial(z):
+    # https://en.wikipedia.org/wiki/Kac_polynomial
+    return np.polynomial.polynomial.polyval(z, _kac_coefficients)
+
+
+def newton_z3m1(z, num_steps: int = 10):
+    # https://en.wikipedia.org/wiki/Newton_fractal
+    for _ in range(num_steps):
+        z = z - (z**3 - 1) / (3 * z**2)
+    return z
+
+
+def julia(z, c=-0.8 + 0.156j, num_steps: int = 8):
+    # https://en.wikipedia.org/wiki/Julia_set
+    for _ in range(num_steps):
+        z = z**2 + c
+    return z
+
+
+def mandelbrot(c, num_steps: int = 8):
+    # https://en.wikipedia.org/wiki/Mandelbrot_set
+    z = np.zeros_like(c)
+    for _ in range(num_steps):
+        z = z**2 + c
+    return z
+
+
+def _jacobi_complex(z, m: float):
+    """
+    sn, cn, dn for complex arguments via the addition theorem, see
+    Abramowitz-Stegun, 16.21.
+    """
+    s, c, d, _ = ellipj(z.real, m)
+    s1, c1, d1, _ = ellipj(z.imag, 1 - m)
+    den = c1**2 + m * s**2 * s1**2
+    sn = (s * d1 + 1j * c * d * s1 * c1) / den
+    cn = (c * c1 - 1j * s * d * s1 * d1) / den
+    dn = (d * c1 * d1 - 1j * m * s * c * s1) / den
+    return sn, cn, dn
+
+
+def weierstrass_p(z, m: float):
+    """
+    Weierstrass ℘ with e1 - e3 = 1, ℘(z) = 1/sn(z, m)^2 - (1 + m)/3
+    https://en.wikipedia.org/wiki/Weierstrass_elliptic_function
+    """
+    sn, _, _ = _jacobi_complex(z, m)
+    return 1 / sn**2 - (1 + m) / 3
+
+
+def weierstrass_p_prime(z, m: float):
+    sn, cn, dn = _jacobi_complex(z, m)
+    return -2 * cn * dn / sn**3
+
+
+def mittag_leffler(z, alpha: float, num_terms: int = 300):
+    # https://en.wikipedia.org/wiki/Mittag-Leffler_function
+    logz = np.log(z)
+    out = np.ones_like(z)
+    for k in range(1, num_terms):
+        out += np.exp(k * logz - gammaln(alpha * k + 1))
+    return out
+
+
+if not only:
+    # First function from the SIAM-100-digit challenge
+    # <https://en.wikipedia.org/wiki/Hundred-dollar,_Hundred-digit_Challenge_problems>
+    n = 401
+    cplot.plot(
+        lambda z: np.cos(np.log(z) / z) / z,
+        (-1, 1, n),
+        (-1, 1, n),
+        abs_step_factor=10.0,
+    )
+    plt.savefig(plot_dir / "siam.png", transparent=True, bbox_inches="tight")
+    plt.clf()
+
+    n = 400
+    # only the absolute value: no colors
+    cplot.plot(
+        lambda z: np.sin(z**3) / z,
+        (-2, 2, n),
+        (-2, 2, n),
+        saturation_adjustment=0.0,
+        add_colorbars=(True, False),
+    )
+    plt.savefig(plot_dir / "sinz3z-abs.png", bbox_inches="tight")
+    plt.clf()
+
+    # only the argument (phase portrait): constant lightness
+    p = cplot.Plotter((-2, 2, n), (-2, 2, n))
+    rgb = cplot.get_srgb1(
+        np.sin(p.Z**3) / p.Z, abs_scaling=lambda r: np.full_like(r, 0.5)
+    )
+    plt.imshow(rgb, extent=p.extent, origin="lower")
+    plt.xlabel("Re(z)")
+    plt.ylabel("Im(z)", rotation="horizontal", labelpad=10)
+    plt.savefig(plot_dir / "sinz3z-arg.png", bbox_inches="tight")
+    plt.clf()
+
+    cplot.plot(
+        lambda z: np.sin(z**3) / z,
+        (-2, 2, n),
+        (-2, 2, n),
+        num_arg_steps=16,
+        abs_step_factor=2,
+    )
+    plt.savefig(plot_dir / "sinz3z-steps.png", transparent=True, bbox_inches="tight")
+    plt.clf()
+
+    cplot.plot(lambda z: np.sin(z**3) / z, (-2, 2, n), (-2, 2, n))
+    plt.savefig(plot_dir / "sinz3z.png", transparent=True, bbox_inches="tight")
+    plt.clf()
 
 
 args = [
@@ -451,22 +666,137 @@ args = [
     # logistic regression:
     ("sigmoid.png", lambda z: 1.0 / (1.0 + np.exp(-z)), (-10, +10), (-10, +10)),
     ("euler-function.png", euler_function, (-1.1, 1.1), (-1.1, 1.1)),
+    #
+    # branch cuts
+    ("sqrt-z2-1.png", lambda z: np.sqrt(z**2 - 1), (-2, +2), (-2, +2)),
+    (
+        "sqrt-z-1-sqrt-z+1.png",
+        lambda z: np.sqrt(z - 1) * np.sqrt(z + 1),
+        (-2, +2),
+        (-2, +2),
+    ),
+    ("joukowski.png", lambda z: z + 1 / z, (-2.5, +2.5), (-2.5, +2.5)),
+    ("loglog.png", lambda z: np.log(np.log(z)), (-3, +3), (-3, +3)),
+    ("i-pow-z.png", lambda z: 1j**z, (-3, +3), (-3, +3)),
+    ("z-pow-i.png", lambda z: z**1j, (-2, +2), (-2, +2)),
+    # approximating exp
+    ("exp-taylor-szego.png", exp_taylor_szego, (-1.5, +1.5), (-1.5, +1.5)),
+    ("pade-exp.png", pade_exp, (-12, +12), (-12, +12)),
+    # polynomials
+    (
+        "chebyshev-t10.png",
+        lambda z: np.polynomial.chebyshev.chebval(z, [0] * 10 + [1]),
+        (-1.5, +1.5),
+        (-1.5, +1.5),
+    ),
+    (
+        "legendre-p10.png",
+        lambda z: np.polynomial.legendre.legval(z, [0] * 10 + [1]),
+        (-1.5, +1.5),
+        (-1.5, +1.5),
+    ),
+    ("kac-polynomial.png", kac_polynomial, (-1.5, +1.5), (-1.5, +1.5)),
+    # rational
+    ("blaschke.png", blaschke, (-1.5, +1.5), (-1.5, +1.5)),
+    # natural boundaries
+    ("lacunary-2k.png", inside_unit_disk(lacunary_2k), (-1.1, 1.1), (-1.1, 1.1)),
+    ("lacunary-kfact.png", inside_unit_disk(lacunary_kfact), (-1.1, 1.1), (-1.1, 1.1)),
+    # modular forms as functions of the nome q
+    (
+        "eisenstein-e4.png",
+        inside_unit_disk(eisenstein(4, 240)),
+        (-1.1, 1.1),
+        (-1.1, 1.1),
+    ),
+    (
+        "eisenstein-e6.png",
+        inside_unit_disk(eisenstein(6, -504)),
+        (-1.1, 1.1),
+        (-1.1, 1.1),
+    ),
+    (
+        "modular-discriminant.png",
+        inside_unit_disk(modular_discriminant),
+        (-1.1, 1.1),
+        (-1.1, 1.1),
+    ),
+    ("modular-lambda.png", modular_lambda, (-2.0, +2.0), (1.0e-5, +2.0)),
+    # dynamics
+    ("newton-z3-1.png", newton_z3m1, (-2, +2), (-2, +2)),
+    ("julia.png", julia, (-1.6, +1.6), (-1.6, +1.6)),
+    ("mandelbrot.png", mandelbrot, (-2.2, +0.8), (-1.5, +1.5)),
+    # integrals
+    ("dawson.png", dawsn, (-4, +4), (-4, +4)),
+    ("shi.png", lambda z: shichi(z)[0], (-15, +15), (-15, +15)),
+    ("li.png", _wrap(fp.li), (-5, +5), (-5, +5)),
+    # polylogarithms
+    ("polylog1.png", lambda z: -np.log(1 - z), (-3, +3), (-3, +3)),
+    ("polylog2.png", _wrap(lambda z: fp.polylog(2, z)), (-3, +3), (-3, +3)),
+    ("polylog3.png", _wrap(lambda z: fp.polylog(3, z)), (-3, +3), (-3, +3)),
+    # zeta relatives
+    ("dirichlet-beta.png", dirichlet_beta, (-30, +30), (-30, +30)),
+    ("dirichlet-l3.png", dirichlet_l3, (-30, +30), (-30, +30)),
+    ("zeta-critical-line.png", lambda z: zeta(0.5 + 1j * z), (-20, +20), (-20, +20)),
+    # gamma relatives
+    ("barnes-g.png", _wrap(fp.barnesg), (-5, +5), (-5, +5)),
+    ("beta-z-half.png", _wrap(lambda z: fp.beta(z, 0.5)), (-5, +5), (-5, +5)),
+    ("gammainc-1-3.png", _wrap(lambda z: fp.gammainc(1 / 3, z)), (-5, +5), (-5, +5)),
+    # elliptic functions
+    ("weierstrass-p-05.png", lambda z: weierstrass_p(z, 0.5), (-4, +4), (-4, +4)),
+    (
+        "weierstrass-p-prime-05.png",
+        lambda z: weierstrass_p_prime(z, 0.5),
+        (-4, +4),
+        (-4, +4),
+    ),
+    ("weierstrass-p-09.png", lambda z: weierstrass_p(z, 0.9), (-4, +4), (-4, +4)),
+    # modified Bessel functions
+    ("bessel-i1.png", lambda z: iv(1, z), (-9, +9), (-9, +9)),
+    ("bessel-i2.png", lambda z: iv(2, z), (-9, +9), (-9, +9)),
+    ("bessel-i3.png", lambda z: iv(3, z), (-9, +9), (-9, +9)),
+    ("bessel-k1.png", lambda z: kv(1, z), (-9, +9), (-9, +9)),
+    ("bessel-k2.png", lambda z: kv(2, z), (-9, +9), (-9, +9)),
+    ("bessel-k3.png", lambda z: kv(3, z), (-9, +9), (-9, +9)),
+    # hypergeometric functions
+    ("hyp0f1.png", lambda z: hyp0f1(1 / 2, z), (-6, +6), (-6, +6)),
+    ("hyp1f1.png", lambda z: hyp1f1(1 / 3, 1 / 2, z), (-6, +6), (-6, +6)),
+    ("hyp2f1.png", lambda z: hyp2f1(3, 4, 3 / 2, z), (-2, +2), (-2, +2)),
+    # Mittag-Leffler
+    ("mittag-leffler-05.png", lambda z: wofz(-1j * z), (-4, +4), (-4, +4)),
+    ("mittag-leffler-075.png", lambda z: mittag_leffler(z, 0.75), (-6, +6), (-6, +6)),
+    ("mittag-leffler-15.png", lambda z: mittag_leffler(z, 1.5), (-12, +12), (-12, +12)),
 ]
 
-for filename, fun, x, y in args:
+
+def render(filename, fun, x, y, n=400):
     m = int(n * (y[1] - y[0]) / (x[1] - x[0]))
-    cplot.plot(
-        fun,
-        (x[0], x[1], n),
-        (y[0], y[1], m),
-        add_colorbars=False,
-        add_axes_labels=False,
-    )
+    with np.errstate(all="ignore"):
+        cplot.plot(
+            fun,
+            (x[0], x[1], n),
+            (y[0], y[1], m),
+            add_colorbars=False,
+            add_axes_labels=False,
+        )
     plt.savefig(plot_dir / filename, transparent=True, bbox_inches="tight")
-    plt.clf()
+    plt.close()
 
 
-# Riemann sphere (needs pyvista and an off-screen capable VTK; on headless CI, e.g.,
-# pyvista/setup-headless-display-action)
-p = cplot.riemann_sphere(np.log, off_screen=True)
-p.screenshot(plot_dir / "riemann-log.png", window_size=(1024, 768))
+def _render_job(k):
+    t = time.perf_counter()
+    render(*args[k])
+    return args[k][0], time.perf_counter() - t
+
+
+jobs = [k for k, (filename, *_) in enumerate(args) if not only or filename in only]
+# The figures are independent, so render them in parallel. The "fork" context lets the
+# worker processes inherit `args` (lambdas can't be pickled).
+with multiprocessing.get_context("fork").Pool() as pool:
+    for filename, dt in pool.imap_unordered(_render_job, jobs):
+        print(f"{dt:6.1f} s  {filename}", flush=True)
+
+if not only:
+    # Riemann sphere (needs pyvista and an off-screen capable VTK; on headless CI, e.g.,
+    # pyvista/setup-headless-display-action)
+    p = cplot.riemann_sphere(np.log, off_screen=True)
+    p.screenshot(plot_dir / "riemann-log.png", window_size=(1024, 768))
