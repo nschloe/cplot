@@ -16,3 +16,4 @@ plots/
 experiments/
 article/
 !assets/*
+uv.lock
