@@ -17,3 +17,4 @@ experiments/
 article/
 !assets/*
 uv.lock
+/wikipedia/
