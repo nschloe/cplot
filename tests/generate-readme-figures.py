@@ -2,6 +2,7 @@ import math
 import multiprocessing
 import sys
 import time
+from fractions import Fraction
 from pathlib import Path
 from typing import Callable
 
@@ -78,16 +79,38 @@ def _wrap(fun: Callable) -> Callable:
     return wrapped_fun
 
 
+def _fp_zeta(s, a):
+    try:
+        return fp.zeta(complex(s), a)
+    except Exception:
+        return np.nan
+
+
 def hurwitz_zeta(s, a):
     s = np.asarray(s)
 
+    # fp.zeta(s, a) with non-integer a is badly inaccurate far in the left
+    # half-plane. For rational a = m/n in (0, 1), use Hurwitz's formula there,
+    #
+    #   zeta(1-s, m/n) =
+    #     2 Gamma(s) / (2 pi n)^s * sum_{k=1}^n cos(pi s/2 - 2 pi k m/n) zeta(s, k/n),
+    #
+    # which only needs zeta(., k/n) in the right half-plane.
+    frac = Fraction(a).limit_denominator(100)
+    reflect = 0 < frac < 1 and math.isclose(float(frac), a, rel_tol=0, abs_tol=1e-14)
+    m, n = frac.numerator, frac.denominator
+
     out = []
     for val in s.flatten():
-        try:
-            val = fp.zeta(complex(val), a)
-        except Exception:
-            val = np.nan
-        out.append(val)
+        if not reflect or val.real >= 0.5:
+            out.append(_fp_zeta(val, a))
+            continue
+        t = complex(1 - val)
+        acc = sum(
+            np.cos(np.pi * t / 2 - 2 * np.pi * k * m / n) * _fp_zeta(t, k / n)
+            for k in range(1, n + 1)
+        )
+        out.append(2 * np.exp(loggamma(t) - t * np.log(2 * np.pi * n)) * acc)
 
     return np.reshape(out, s.shape)
 
