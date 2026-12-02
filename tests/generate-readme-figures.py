@@ -205,20 +205,47 @@ def bernoulli(z):
     return -z * zeta(1 - z)
 
 
+def _odd_real_dirichlet_l(z, q):
+    """
+    L-function of the real primitive odd character mod q (q = 3, 4),
+
+      L(z) = q^(-z) * (hurwitz_zeta(z, 1/q) - hurwitz_zeta(z, 1 - 1/q)).
+
+    fp.zeta(z, a) with non-integer a is badly inaccurate far in the left half-plane,
+    so for Re(z) < 1/2 use the functional equation Lambda(z) = Lambda(1 - z) with
+    Lambda(z) = (q/pi)^((z+1)/2) * Gamma((z+1)/2) * L(z).
+    """
+    z = np.asarray(z, dtype=complex)
+
+    def lser(z):
+        return q ** (-z) * (hurwitz_zeta(z, 1 / q) - hurwitz_zeta(z, 1 - 1 / q))
+
+    out = np.empty_like(z)
+    right = z.real >= 0.5
+    out[right] = lser(z[right])
+    zl = z[~right]
+    out[~right] = (
+        (q / np.pi) ** (0.5 - zl)
+        * np.exp(loggamma(1 - zl / 2) - loggamma((1 + zl) / 2))
+        * lser(1 - zl)
+    )
+    return out
+
+
 def dirichlet_beta(z):
     """
     https://en.wikipedia.org/wiki/Dirichlet_beta_function
 
     Dirichlet L-function of the nontrivial character mod 4.
     """
-    return 4 ** (-z) * (hurwitz_zeta(z, 1 / 4) - hurwitz_zeta(z, 3 / 4))
+    return _odd_real_dirichlet_l(z, 4)
 
 
 def dirichlet_l3(z):
     """
     Dirichlet L-function of the nontrivial character mod 3.
     """
-    return 3 ** (-z) * (hurwitz_zeta(z, 1 / 3) - hurwitz_zeta(z, 2 / 3))
+    return _odd_real_dirichlet_l(z, 3)
 
 
 def inside_unit_disk(fun: Callable) -> Callable:
