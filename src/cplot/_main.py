@@ -38,13 +38,15 @@ def _plot_colors(
         saturation_adjustment=saturation_adjustment,
     )
 
-    # set nan values to white
+    # Make nan values transparent. (White would look like a pole.)
     assert rgb_vals.shape[-1] == 3
     is_nan = np.any(np.isnan(rgb_vals), axis=-1)
-    rgb_vals[is_nan] = [1.0, 1.0, 1.0]
+    rgba_vals = np.empty((*rgb_vals.shape[:-1], 4))
+    rgba_vals[..., :3] = np.where(is_nan[..., None], 0.0, rgb_vals)
+    rgba_vals[..., 3] = np.where(is_nan, 0.0, 1.0)
 
     plt.imshow(
-        rgb_vals,
+        rgba_vals,
         extent=extent,
         # Don't use "nearest" interpolation, it creates color blocking artifacts:
         # <https://github.com/matplotlib/matplotlib/issues/21499>
