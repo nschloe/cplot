@@ -970,7 +970,12 @@ args = [
         (-2, +2),
         (-2, +2),
     ),
-    ("cb-exp-sin.png", lambda z: np.exp(np.sin(z) + 1j * z), (-6, +6), (-3, +3)),
+    (
+        "cb-exp-sin.png",
+        lambda z: np.exp(np.sin(z) + 1j * z),
+        (-2 * np.pi, 2 * np.pi),
+        (-np.pi, np.pi),
+    ),
     ("cb-germain.png", lambda z: z**4 + 4**z, (-9, +17), (-13, +13)),
     #
     ("cb-frostman.png", frostman, (-0.4, +0.4), (0.6, 1.4)),
@@ -1026,7 +1031,7 @@ args = [
         (-2.0, +0.5),
         (-1.25, +1.25),
     ),
-    ("cb-liouville.png", lambda z: zeta(2 * z) / zeta(z), (-6, +6), (-1, +11)),
+    ("cb-liouville.png", lambda z: zeta(2 * z) / zeta(z), (-6, +6), (-1, +16)),
     #
     ("cb-rogers-ramanujan.png", rogers_ramanujan, (-1.5, +1.5), (-1.5, +1.5)),
     ("cb-tanh-cf.png", tanh_continued_fraction, (-8, +8), (-1, +15)),
