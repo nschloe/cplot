@@ -255,7 +255,7 @@ class Plotter:
             between the two colorbars. With both colorbars, the tick labels of the abs
             colorbar sit on its left, between it and the plot; the first gap is then
             measured from the labels.
-        add_axes_labels: Label the axes Re(z) and Im(z).
+        add_axes_labels: Label the axes Re and Im.
         saturation_adjustment: Chroma of the colors; 0 gives a grey image.
         """
         return _plot(
@@ -401,7 +401,7 @@ def plot(
         between the two colorbars. With both colorbars, the tick labels of the abs
         colorbar sit on its left, between it and the plot; the first gap is then
         measured from the labels.
-    add_axes_labels: Label the axes Re(z) and Im(z).
+    add_axes_labels: Label the axes Re and Im.
     saturation_adjustment: Chroma of the colors; 0 gives a grey image.
     supersampling: Adaptive supersampling against aliasing, e.g., close to essential
         singularities: pixels whose color differs strongly from a neighbor's are
@@ -554,10 +554,10 @@ def _decorate(
     saturation_adjustment: float,
 ):
     if add_axes_labels:
-        ax.set_xlabel("Re(z)")
+        ax.set_xlabel("Re")
         # ylabel off-center, <https://github.com/matplotlib/matplotlib/issues/21467>
         ax.set_ylabel(
-            "Im(z)",
+            "Im",
             rotation="horizontal",
             loc="center",
             verticalalignment="center",

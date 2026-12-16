@@ -605,8 +605,8 @@ if not only:
         np.sin(p.Z**3) / p.Z, abs_scaling=lambda r: np.full_like(r, 0.5)
     )
     plt.imshow(rgb, extent=p.extent, origin="lower")
-    plt.xlabel("Re(z)")
-    plt.ylabel("Im(z)", rotation="horizontal", labelpad=10)
+    plt.xlabel("Re")
+    plt.ylabel("Im", rotation="horizontal", labelpad=10)
     plt.gcf().savefig(plot_dir / "sinz3z-arg.png", bbox_inches="tight")
     plt.clf()
 
