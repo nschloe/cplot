@@ -19,6 +19,7 @@ from scipy.special import (
     digamma,
     ellipj,
     erf,
+    eval_laguerre,
     exp1,
     expi,
     fresnel,
@@ -31,6 +32,7 @@ from scipy.special import (
     hyp2f1,
     iv,
     jn,
+    jv,
     kv,
     lambertw,
     loggamma,
@@ -438,6 +440,140 @@ def mittag_leffler(z, alpha: float, num_terms: int = 300):
     return out
 
 
+# Functions from the calendars _Complex Beauties_ (E. Wegert et al., 2011-2024)
+# https://blogs.hrz.tu-freiberg.de/mathekalender/english/
+
+
+def iterate(f: Callable, num_steps: int) -> Callable:
+    def fun(z):
+        for _ in range(num_steps):
+            z = f(z)
+        return z
+
+    return fun
+
+
+def wilkinson(z):
+    # Wilkinson's polynomial p(z) = (z - 1) * ... * (z - 20) with the coefficient of
+    # z**19 perturbed by 2**-23, divided by p itself to keep the modulus moderate:
+    # zeros are the perturbed roots, poles the original ones
+    # https://en.wikipedia.org/wiki/Wilkinson%27s_polynomial
+    p = np.ones_like(z)
+    for k in range(1, 21):
+        p *= z - k
+    return 1 - 2.0**-23 * z**19 / p
+
+
+def adams_moulton_error(z):
+    # rho(z) / sigma(z) - log(z) for the 4-step Adams-Moulton method; the zero of order
+    # 6 at z = 1 reflects the order of the method
+    rho = z**4 - z**3
+    sigma = (251 * z**4 + 646 * z**3 - 264 * z**2 + 106 * z - 19) / 720
+    return rho / sigma - np.log(z)
+
+
+def chebyshev_interpolation_error(z):
+    # exp(-z**3) minus its polynomial interpolant at the zeros of T_6
+    c = np.polynomial.chebyshev.chebinterpolate(lambda x: np.exp(-(x**3)), 5)
+    return np.exp(-(z**3)) - np.polynomial.chebyshev.chebval(z, c)
+
+
+def runge_rational(z, n: int = 20):
+    # zeros and poles interlaced on the unit circle; approximates a constant inside
+    out = np.ones_like(z)
+    for k in range(1, n + 1):
+        a = np.exp(2j * np.pi * (k + 0.625) / n)
+        b = np.exp(2j * np.pi * k / n)
+        out *= (a - z) / (b - z)
+    return out
+
+
+def butterworth(z, n: int = 17, omega0: float = 3.0):
+    # https://en.wikipedia.org/wiki/Butterworth_filter
+    out = np.full_like(z, omega0**n)
+    for k in range(1, n + 1):
+        out /= z - 1j * omega0 * np.exp(1j * np.pi * (2 * k - 1) / (2 * n))
+    return out
+
+
+def rogers_ramanujan(z, n: int = 401):
+    # 1 + z / (1 + z**2 / (1 + z**3 / (1 + ...)))
+    # https://en.wikipedia.org/wiki/Rogers%E2%80%93Ramanujan_continued_fraction
+    t = np.ones_like(z)
+    for k in range(n, 0, -1):
+        t = 1 + z**k / t
+    return t
+
+
+def tanh_continued_fraction(z, n: int = 10):
+    # z / (1 + z**2 / (3 + z**2 / (5 + ...))), Lambert's continued fraction for tanh
+    z2 = z**2
+    t = np.full_like(z, 2 * n - 1)
+    for k in range(n - 2, -1, -1):
+        t = 2 * k + 1 + z2 / t
+    return z / t
+
+
+def kapteyn(z, n: int = 50, mean_anomaly: float = 0.1):
+    # sum(2 / k * J_k(k * z) * sin(k * M)) solves Kepler's equation E - z sin(E) = M
+    # https://en.wikipedia.org/wiki/Kapteyn_series
+    return sum(2 / k * jv(k, k * z) * np.sin(k * mean_anomaly) for k in range(1, n + 1))
+
+
+def _moebius_mu(n: int) -> np.ndarray:
+    mu = np.ones(n + 1, dtype=int)
+    is_prime = np.ones(n + 1, dtype=bool)
+    for p in range(2, n + 1):
+        if is_prime[p]:
+            is_prime[2 * p :: p] = False
+            mu[p::p] *= -1
+            mu[p * p :: p * p] = 0
+    return mu
+
+
+def riesz(z, n: int = 1000):
+    # z * sum(mu(k) / k**2 * exp(-z / k**2)); the Riemann hypothesis is equivalent to
+    # riesz(x) = O(x ** (1/4 + eps)) on the positive real axis
+    # https://en.wikipedia.org/wiki/Riesz_function
+    mu = _moebius_mu(n)
+    s = np.full_like(z, 6 / np.pi**2)
+    for k in range(1, n + 1):
+        if mu[k] != 0:
+            s += mu[k] / k**2 * np.expm1(-z / k**2)
+    return z * s
+
+
+def frostman(z, a: float = 0.727):
+    # Möbius transform of the singular inner function exp((-1 + i z) / (1 + i z)): an
+    # infinite Blaschke product whose zeros accumulate at z = i
+    w = np.exp((-1 + 1j * z) / (1 + 1j * z))
+    return (a - w) / (1 - a * w)
+
+
+def collatz(z):
+    # interpolates n -> n / 2 (n even), n -> 3n + 1 (n odd)
+    # https://en.wikipedia.org/wiki/Collatz_conjecture
+    return (2 + 7 * z - (2 + 5 * z) * np.cos(np.pi * z)) / 4
+
+
+def siegel(z, num_steps: int = 200):
+    # 200 iterations of z**2 + c * z with the golden mean rotation number, minus z
+    # https://en.wikipedia.org/wiki/Siegel_disc
+    c = np.exp(1j * np.pi * (np.sqrt(5) - 1))
+    z0 = z
+    for _ in range(num_steps):
+        z = z**2 + c * z
+        z[np.abs(z) > 1.0e10] = np.nan
+    return z - z0
+
+
+def newton_z5m1_error(z, num_steps: int = 5):
+    # error of 5 Newton steps for z**5 - 1 = 0 against the root 1; zero of order 32
+    for _ in range(num_steps):
+        z = z - (z**5 - 1) / (5 * z**4)
+    return z - 1
+
+
 if not only:
     # First function from the SIAM-100-digit challenge
     # <https://en.wikipedia.org/wiki/Hundred-dollar,_Hundred-digit_Challenge_problems>
@@ -817,6 +953,125 @@ args = [
     ("mittag-leffler-05.png", lambda z: wofz(-1j * z), (-4, +4), (-4, +4)),
     ("mittag-leffler-075.png", lambda z: mittag_leffler(z, 0.75), (-6, +6), (-6, +6)),
     ("mittag-leffler-15.png", lambda z: mittag_leffler(z, 1.5), (-12, +12), (-12, +12)),
+    #
+    # from the calendars _Complex Beauties_
+    ("cb-log-exp.png", lambda z: np.log(np.exp(z)), (-5, +5), (-5, +5)),
+    (
+        "cb-log-cos.png",
+        lambda z: np.log(np.cos(z**5 - z**-5)),
+        (-1.5, +1.5),
+        (-1.5, +1.5),
+    ),
+    ("cb-adams-moulton.png", adams_moulton_error, (-1, +3), (-2, +2)),
+    #
+    (
+        "cb-escher.png",
+        lambda z: z ** (1 - 1j * np.log(256) / (2 * np.pi)),
+        (-2, +2),
+        (-2, +2),
+    ),
+    ("cb-exp-sin.png", lambda z: np.exp(np.sin(z) + 1j * z), (-6, +6), (-3, +3)),
+    ("cb-germain.png", lambda z: z**4 + 4**z, (-9, +17), (-13, +13)),
+    #
+    ("cb-frostman.png", frostman, (-0.4, +0.4), (0.6, 1.4)),
+    (
+        "cb-nevanlinna.png",
+        lambda z: np.exp(1j * np.pi / 3) + np.exp(1j * np.tan(z)),
+        (1.25, 1.85),
+        (-0.3, +0.3),
+    ),
+    (
+        "cb-phragmen-lindeloef.png",
+        lambda z: np.exp(np.exp(-1j * z)),
+        (-3 * np.pi / 4, 3 * np.pi / 4),
+        (2 - 3 * np.pi / 4, 2 + 3 * np.pi / 4),
+    ),
+    #
+    ("cb-crc16.png", lambda z: 1 + z**5 + z**12 + z**16, (-1.4, +1.4), (-1.4, +1.4)),
+    ("cb-wilkinson.png", wilkinson, (5, 23), (-9, +9)),
+    (
+        "cb-fejer.png",
+        lambda z: (np.sin(5 * z / 2) / np.sin(z / 2)) ** 2 / 5,
+        (-7, +7),
+        (-7, +7),
+    ),
+    #
+    (
+        "cb-hermite.png",
+        # normalized by sqrt(10!)
+        lambda z: (
+            np.exp(-(z**2) / 2)
+            * np.polynomial.hermite_e.hermeval(z, [0] * 10 + [1])
+            / np.sqrt(math.factorial(10))
+        ),
+        (-6, +6),
+        (-3, +3),
+    ),
+    (
+        "cb-laguerre.png",
+        lambda z: np.exp(-z / 2) * eval_laguerre(8, z),
+        (-10, +40),
+        (-25, +25),
+    ),
+    ("cb-chebyshev-interpolation.png", chebyshev_interpolation_error, (-3, 3), (-3, 3)),
+    #
+    ("cb-runge.png", runge_rational, (-1.5, +1.5), (-1.5, +1.5)),
+    ("cb-butterworth.png", butterworth, (-7, +7), (-7, +7)),
+    ("cb-tanh-8-arctanh.png", lambda z: np.tanh(8 * np.arctanh(z)), (-2, 2), (-2, 2)),
+    #
+    ("cb-bernoulli-egf.png", lambda z: z / np.expm1(z), (-15, +15), (-15, +15)),
+    (
+        "cb-bernoulli-trigamma.png",
+        _wrap(lambda z: fp.psi(1, 1 / z) / z),
+        (-2.0, +0.5),
+        (-1.25, +1.25),
+    ),
+    ("cb-liouville.png", lambda z: zeta(2 * z) / zeta(z), (-6, +6), (-1, +11)),
+    #
+    ("cb-rogers-ramanujan.png", rogers_ramanujan, (-1.5, +1.5), (-1.5, +1.5)),
+    ("cb-tanh-cf.png", tanh_continued_fraction, (-8, +8), (-1, +15)),
+    ("cb-kapteyn.png", kapteyn, (-1.5, +1.5), (-1.5, +1.5)),
+    #
+    ("cb-struve.png", _wrap(lambda z: fp.struveh(1, z)), (-15, +15), (-15, +15)),
+    ("cb-tricomi.png", _wrap(lambda z: fp.hyperu(2, 11, z)), (-5, +5), (-5, +5)),
+    (
+        "cb-meijer-g.png",
+        _wrap(lambda z: fp.meijerg([[5j], [0.5]], [[-5j], [-0.5]], z)),
+        (-2, +2),
+        (-2, +2),
+    ),
+    #
+    ("cb-airy-bi-log-deriv.png", lambda z: airy(z)[3] / airy(z)[2], (-8, 8), (-8, 8)),
+    (
+        "cb-barnes-g-product.png",
+        _wrap(lambda z: fp.barnesg(1 + z) * fp.barnesg(1 - z)),
+        (-4, +4),
+        (-4, +4),
+    ),
+    ("cb-riesz.png", riesz, (-120, +280), (-200, +200)),
+    #
+    ("cb-siegel.png", siegel, (-1.2, +1.9), (-1.2, +1.9)),
+    (
+        "cb-sierpinski.png",
+        iterate(lambda z: z**2 - 1 / (16 * z**2), 5),
+        (-1.5, +1.5),
+        (-1.5, +1.5),
+    ),
+    (
+        "cb-cantor-bouquet.png",
+        iterate(lambda z: (1 / np.e + 1 / 50) * np.exp(z), 22),
+        (-2, +8),
+        (-5, +5),
+    ),
+    #
+    (
+        "cb-sin-iteration.png",
+        iterate(lambda z: (1 + 0.2j) * np.sin(z), 20),
+        (-5, +5),
+        (-5, +5),
+    ),
+    ("cb-collatz.png", iterate(collatz, 4), (-0.5, +4.5), (-1, +1)),
+    ("cb-newton-z5-1.png", newton_z5m1_error, (-2, +2), (-2, +2)),
 ]
 
 

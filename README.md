@@ -410,6 +410,80 @@ Iteration: 10 [Newton steps](https://en.wikipedia.org/wiki/Newton_fractal) for `
 | :---------------------------------------------------------------------: | :---------------------------------------------------------------: | :--------------------------------------------------------------------: |
 |                    Newton's method for `z ** 3 - 1`                     |                             Julia set                             |                             Mandelbrot set                             |
 
+##### From the calendars _Complex Beauties_
+
+The following functions are taken from the calendars [_Complex Beauties_](https://blogs.hrz.tu-freiberg.de/mathekalender/english/) (E. Wegert, G. Semmler, et al., 2011–2024); the year is given in parentheses. The calendars explain the mathematics behind each picture.
+
+The principal branch of the logarithm: `log(exp(z))` is not `z`, `log(cos(z ** 5 - z ** -5))` is cut into countless pieces. The 4-step [Adams-Moulton method](https://en.wikipedia.org/wiki/Linear_multistep_method) approximates `log` with order 5, visible as a zero of order 6 at z = 1.
+
+| <img src="https://nschloe.github.io/cplot/cb-log-exp.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-log-cos.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-adams-moulton.png" width="70%"> |
+| :--------------------------------------------------------------------: | :--------------------------------------------------------------------: | :--------------------------------------------------------------------------: |
+|                       `log(exp(z))` (2011)                        |                  `log(cos(z ** 5 - z ** -5))` (2015)                   |                    `rho(z) / sigma(z) - log(z)` (2022)                    |
+
+`z ** a` with `a = 1 - 1j * log(256) / (2 * pi)` has a continuous phase, but its modulus jumps by a factor of 256 across the negative real axis ([Escher's _Print Gallery_](https://en.wikipedia.org/wiki/Print_Gallery_(M._C._Escher))). [Sophie Germain's identity](https://en.wikipedia.org/wiki/Sophie_Germain%27s_identity) shows that `n ** 4 + 4 ** n` is composite for all integers n > 1.
+
+| <img src="https://nschloe.github.io/cplot/cb-escher.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-exp-sin.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-germain.png" width="70%"> |
+| :-------------------------------------------------------------------: | :--------------------------------------------------------------------: | :--------------------------------------------------------------------: |
+|                Escher's power function `z ** a` (2017)                |                     `exp(sin(z) + 1j * z)` (2011)                      |                       `z ** 4 + 4 ** z` (2018)                        |
+
+Essential singularities and growth. [Frostman](https://en.wikipedia.org/wiki/Inner_function): a Möbius transform of the singular inner function `S(z) = exp((-1 + 1j * z) / (1 + 1j * z))`, `(a - S) / (1 - a * S)` with `a = 0.727`, is a Blaschke product with infinitely many zeros accumulating at z = i. [Nevanlinna](https://en.wikipedia.org/wiki/Nevanlinna_theory): `exp(1j * pi / 3) + exp(1j * tan(z))` near the essential singularity at π/2. [Phragmén–Lindelöf](https://en.wikipedia.org/wiki/Phragm%C3%A9n%E2%80%93Lindel%C3%B6f_principle): `exp(exp(-1j * z))` is bounded on the boundary of a strip, but not inside.
+
+| <img src="https://nschloe.github.io/cplot/cb-frostman.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-nevanlinna.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-phragmen-lindeloef.png" width="70%"> |
+| :---------------------------------------------------------------------: | :-----------------------------------------------------------------------: | :-------------------------------------------------------------------------------: |
+|                    Frostman's infinite Blaschke product (2014)                     |                `exp(1j * pi / 3) + exp(1j * tan(z))` (2024)                |                          `exp(exp(-1j * z))` (2020)                          |
+
+The [CRC-16-CCITT](https://en.wikipedia.org/wiki/Cyclic_redundancy_check) polynomial `1 + z ** 5 + z ** 12 + z ** 16`; [Wilkinson's polynomial](https://en.wikipedia.org/wiki/Wilkinson%27s_polynomial) `(z - 1) * ... * (z - 20)`, with the coefficient of `z ** 19` perturbed by `2 ** -23` – half of the zeros become complex (shown is the perturbed polynomial divided by the original one, so the poles mark the original roots); the [Fejér kernel](https://en.wikipedia.org/wiki/Fej%C3%A9r_kernel) `F_5(z) = (sin(5 * z / 2) / sin(z / 2)) ** 2 / 5`.
+
+| <img src="https://nschloe.github.io/cplot/cb-crc16.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-wilkinson.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-fejer.png" width="70%"> |
+| :------------------------------------------------------------------: | :----------------------------------------------------------------------: | :------------------------------------------------------------------: |
+|                         CRC-16-CCITT (2012)                          |                    Perturbed Wilkinson polynomial (2015)                     |                         Fejér kernel (2019)                          |
+
+Orthogonal polynomials with their weights: the [Hermite function](https://en.wikipedia.org/wiki/Hermite_polynomials#Hermite_functions) `exp(-z ** 2 / 2) * He_10(z) / sqrt(10!)` and the [Laguerre polynomial](https://en.wikipedia.org/wiki/Laguerre_polynomials) `exp(-z / 2) * L_8(z)`. The interpolation error of `exp(-z ** 3)` at the six zeros of the Chebyshev polynomial T₆ is small only near [-1, 1].
+
+| <img src="https://nschloe.github.io/cplot/cb-hermite.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-laguerre.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-chebyshev-interpolation.png" width="70%"> |
+| :--------------------------------------------------------------------: | :---------------------------------------------------------------------: | :------------------------------------------------------------------------------------: |
+|                      Hermite with weight (2020)                        |                       Laguerre with weight (2021)                       |                         Chebyshev interpolation error (2024)                          |
+
+Rational functions. [Runge](https://en.wikipedia.org/wiki/Runge%27s_theorem): 20 interlaced zeros and poles on the unit circle approximate a constant inside the disk. The [Butterworth filter](https://en.wikipedia.org/wiki/Butterworth_filter) of degree 17 has its poles on a half-circle. `tanh(8 * arctanh(z))` is the solution of [Schröder's equation](https://en.wikipedia.org/wiki/Schr%C3%B6der%27s_equation) for `2 * z / (1 + z ** 2)`, iterated three times.
+
+| <img src="https://nschloe.github.io/cplot/cb-runge.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-butterworth.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-tanh-8-arctanh.png" width="70%"> |
+| :------------------------------------------------------------------: | :------------------------------------------------------------------------: | :---------------------------------------------------------------------------: |
+|                      Runge's approximation (2014)                      |                       Butterworth filter (2023)                        |                        `tanh(8 * arctanh(z))` (2021)                         |
+
+Generating functions: `z / (exp(z) - 1)` of the Bernoulli numbers, `psi_1(1 / z) / z` (with the trigamma function) has the Bernoulli numbers as asymptotic expansion at 0, and `zeta(2 * z) / zeta(z)` is the Dirichlet series of the [Liouville function](https://en.wikipedia.org/wiki/Liouville_function).
+
+| <img src="https://nschloe.github.io/cplot/cb-bernoulli-egf.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-bernoulli-trigamma.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-liouville.png" width="70%"> |
+| :--------------------------------------------------------------------------: | :-------------------------------------------------------------------------------: | :----------------------------------------------------------------------: |
+|                          `z / (exp(z) - 1)` (2012)                           |                             `psi_1(1 / z) / z` (2023)                              |                    `zeta(2 * z) / zeta(z)` (2020)                    |
+
+Continued fractions and series. The [Rogers–Ramanujan continued fraction](https://en.wikipedia.org/wiki/Rogers%E2%80%93Ramanujan_continued_fraction) `1 + z / (1 + z ** 2 / (1 + z ** 3 / ...))` (401 terms) converges in the unit disk. The tenth approximant of Lambert's continued fraction `tanh(z) = z / (1 + z ** 2 / (3 + z ** 2 / (5 + ...)))`. The [Kapteyn series](https://en.wikipedia.org/wiki/Kapteyn_series) `sum(2 / k * J_k(k * z) * sin(k * M))`, `M = 0.1`, 50 terms, solves Kepler's equation; it converges in a lens-shaped domain.
+
+| <img src="https://nschloe.github.io/cplot/cb-rogers-ramanujan.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-tanh-cf.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-kapteyn.png" width="70%"> |
+| :-----------------------------------------------------------------------------: | :--------------------------------------------------------------------: | :--------------------------------------------------------------------: |
+|                      Rogers–Ramanujan continued fraction (2013)                       |                     Continued fraction of tanh (2014)                      |                         Kapteyn series (2023)                          |
+
+| <img src="https://nschloe.github.io/cplot/cb-struve.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-tricomi.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-meijer-g.png" width="70%"> |
+| :-------------------------------------------------------------------: | :--------------------------------------------------------------------: | :---------------------------------------------------------------------: |
+|   [Struve function](https://en.wikipedia.org/wiki/Struve_function) H₁ (2015)   | [Tricomi's function](https://en.wikipedia.org/wiki/Confluent_hypergeometric_function) `U(2, 11, z)` (2016) | [Meijer G-function](https://en.wikipedia.org/wiki/Meijer_G-function) `G(5i, 1/2; -5i, -1/2 \| z)` (2016) |
+
+`Bi'(z) / Bi(z)` has poles at the zeros of Bi. `G(1 + z) * G(1 - z)` with the Barnes G-function appears in the asymptotics of Toeplitz determinants. The [Riesz function](https://en.wikipedia.org/wiki/Riesz_function) `z * sum(mu(k) / k ** 2 * exp(-z / k ** 2))` is entire; the Riemann hypothesis is equivalent to its growth on the positive real axis being `O(x ** (1/4 + eps))`.
+
+| <img src="https://nschloe.github.io/cplot/cb-airy-bi-log-deriv.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-barnes-g-product.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-riesz.png" width="70%"> |
+| :------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------: | :------------------------------------------------------------------: |
+|                          `Bi'(z) / Bi(z)` (2013)                           |                        `G(1 + z) * G(1 - z)` (2023)                         |                        Riesz function (2020)                         |
+
+Dynamics. A [Siegel disk](https://en.wikipedia.org/wiki/Siegel_disc): 200 iterations of `z ** 2 + c * z`, `c = exp(1j * pi * (sqrt(5) - 1))`, minus `z`. Five iterations of `z ** 2 - 1 / (16 * z ** 2)` (a Sierpiński curve Julia set) and 22 iterations of `(1 / e + 1 / 50) * exp(z)` (a [Cantor bouquet](https://en.wikipedia.org/wiki/Cantor_bouquet)).
+
+| <img src="https://nschloe.github.io/cplot/cb-siegel.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-sierpinski.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-cantor-bouquet.png" width="70%"> |
+| :-------------------------------------------------------------------: | :-----------------------------------------------------------------------: | :---------------------------------------------------------------------------: |
+|                           Siegel disk (2019)                           |                        Sierpiński Julia set (2018)                        |                           Cantor bouquet (2018)                           |
+
+20 iterations of `(1 + 0.2j) * sin(z)`. Four iterations of `(2 + 7 * z - (2 + 5 * z) * cos(pi * z)) / 4`, which maps even integers n to n / 2 and odd ones to 3n + 1 ([Collatz](https://en.wikipedia.org/wiki/Collatz_conjecture)). The error of 5 Newton steps for `z ** 5 - 1` with respect to the root 1 has a zero of order 32.
+
+| <img src="https://nschloe.github.io/cplot/cb-sin-iteration.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-collatz.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-newton-z5-1.png" width="70%"> |
+| :--------------------------------------------------------------------------: | :--------------------------------------------------------------------: | :------------------------------------------------------------------------: |
+|                     Iterated `(1 + 0.2j) * sin` (2016)                      |                          Collatz map (2017)                           |                        Newton error for `z ** 5 - 1` (2014)                        |
+
 </details>
 
 ### Similar projects and further reading
@@ -425,7 +499,7 @@ Iteration: 10 [Newton steps](https://en.wikipedia.org/wiki/Newton_fractal) for `
 - [Elias Wegert and Gunter Semmler, _Phase Plots of Complex Functions:
   a Journey in Illustration_, 2011](https://www.ams.org/notices/201106/rtx110600768p.pdf)
 - [Elias Wegert,
-  Calendars _Complex Beauties_, 2011-](https://tu-freiberg.de/en/fakult1/ana/institute/institute-of-applied-analysis/organisation/complex-beauties)
+  Calendars _Complex Beauties_, 2011-2024](https://blogs.hrz.tu-freiberg.de/mathekalender/english/)
 - [Elias Wegert, _Visual Complex
   Functions_, 2012](https://www.springer.com/gp/book/9783034801799)
 - [empet, _Visualizing complex-valued functions with Matplotlib and Mayavi, Domain coloring method_, 2014](https://nbviewer.org/github/empet/Math/blob/master/DomainColoring.ipynb)
