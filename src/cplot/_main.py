@@ -161,6 +161,7 @@ def _add_colorbar_arg(cax, saturation_adjustment: float, num_arg_steps: int = 0)
     cb1.set_ticklabels(
         [r"$-\pi$", r"$-\dfrac{\pi}{2}$", "$0$", r"$\dfrac{\pi}{2}$", r"$\pi$"]
     )
+    _center_fraction_labels(cb1.ax)
 
 
 def _add_colorbar_abs(cax, abs_step_factor: float = 0):
@@ -191,6 +192,20 @@ def _add_colorbar_abs(cax, abs_step_factor: float = 0):
         cb0.set_ticks([0.0, 0.5, 1.0])
         labels = ["$1$"]
     cb0.set_ticklabels(["$0$", *labels, "$\\infty$"])
+    _center_fraction_labels(cb0.ax)
+
+
+def _center_fraction_labels(cax):
+    """Put the fraction bar of fraction tick labels on the tick.
+
+    The default va="center_baseline" puts the tick halfway between the top of the
+    label and its baseline. For a fraction, the baseline lies below the bar (and the
+    denominator hangs below the baseline), so the bar would sit below the tick.
+    Centering the whole box, numerator and denominator alike, puts the bar on it.
+    """
+    for label in cax.get_yticklabels():
+        if "frac" in label.get_text():
+            label.set_verticalalignment("center")
 
 
 def _tick_label_overhang(cax) -> float:
