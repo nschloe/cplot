@@ -5,7 +5,7 @@ from typing import Callable
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import cm, colors
-from mpl_toolkits.axes_grid1 import make_axes_locatable
+from mpl_toolkits.axes_grid1 import axes_size, make_axes_locatable
 
 from ._colors import get_srgb1, scale_abs_inv, scale_log_abs
 from ._quantize import _check, quantize
@@ -256,15 +256,20 @@ def _plot(
     if isinstance(add_colorbars, bool):
         add_colorbars = (add_colorbars, add_colorbars)
 
-    divider = make_axes_locatable(plt.gca())
+    ax = plt.gca()
+    divider = make_axes_locatable(ax)
+    # The colorbars run along the full height of the plot; make their width a fixed
+    # fraction of that height (not of the plot's width, which would make them thin for
+    # tall plots and fat for wide ones).
+    cbar_width = axes_size.AxesY(ax, aspect=1 / 20)
 
     if add_colorbars[0]:
-        cax = divider.append_axes("right", size="5%", pad=colorbar_pad[0])
+        cax = divider.append_axes("right", size=cbar_width, pad=colorbar_pad[0])
         _add_colorbar_abs(cax, abs_step_factor)
 
     if add_colorbars[1]:
         # if it's the only colorbar, it gets the first pad
         pad = colorbar_pad[1] if add_colorbars[0] else colorbar_pad[0]
-        cax = divider.append_axes("right", size="5%", pad=pad)
+        cax = divider.append_axes("right", size=cbar_width, pad=pad)
         _add_colorbar_arg(cax, saturation_adjustment, num_arg_steps)
     return plt
