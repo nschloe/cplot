@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import warnings
 from typing import Callable
 
@@ -317,6 +318,26 @@ class _FunctionImage(AxesImage):
             if self.get_clip_on()
             else self.get_figure(root=True).bbox
         )
+        if not unsampled:
+            # The data is on the device pixel grid already; only crop it to the
+            # pixels touched by the clip box (the renderer clips partial pixels).
+            # Don't go through _make_image: before matplotlib 3.11, it stretches the
+            # image to the fractional clip box, i.e., resamples it.
+            cx0, cy0, cx1, cy1 = clip.extents * magnification
+            ix0, iy0 = max(int(px0), math.floor(cx0)), max(int(py0), math.floor(cy0))
+            ix1, iy1 = min(int(px1), math.ceil(cx1)), min(int(py1), math.ceil(cy1))
+            if ix0 >= ix1 or iy0 >= iy1:
+                return None, 0, 0, None
+            # origin="lower": row 0 is the bottom row, as the renderer expects
+            data = self._A[
+                iy0 - int(py0) : iy1 - int(py0), ix0 - int(px0) : ix1 - int(px0)
+            ]
+            out = self.to_rgba(data, bytes=True, norm=False)
+            alpha = self._get_scalar_alpha()
+            if alpha != 1.0:
+                out = out.copy()  # to_rgba may return its input for uint8 data
+                out[..., 3] = (out[..., 3] * alpha).astype(np.uint8)
+            return out, ix0 / magnification, iy0 / magnification, None
         return self._make_image(
             self._A,
             bbox,
