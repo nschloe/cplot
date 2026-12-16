@@ -193,6 +193,20 @@ def _add_colorbar_abs(cax, abs_step_factor: float = 0):
     cb0.set_ticklabels(["$0$", *labels, "$\\infty$"])
 
 
+def _tick_label_overhang(cax) -> float:
+    """How far (in inches) the tick marks and labels of a vertical colorbar stick out
+    of it, on whichever side they are."""
+    renderer = cax.figure.canvas.get_renderer()
+    widths = [
+        (t.get_tick_padding() + t.get_pad()) / 72
+        + label.get_window_extent(renderer).width / cax.figure.dpi
+        for t in cax.yaxis.get_major_ticks()
+        for label in (t.label1, t.label2)
+        if label.get_visible() and label.get_text()
+    ]
+    return max(widths, default=0.0)
+
+
 def _power_label(base: float, k: int) -> str:
     """base**k for k in {-1, 0, 1}, e.g., 1/2, 1, 2, or 10^{-10}, 1, 10^{10}."""
     if k == 0:
@@ -224,7 +238,7 @@ class Plotter:
         num_arg_steps: int = 0,
         abs_step_factor: float = 0,
         add_colorbars: bool | tuple[bool, bool] = True,
-        colorbar_pad: tuple[float, float] = (0.2, 0.5),
+        colorbar_pad: tuple[float, float] = (0.2, 0.2),
         add_axes_labels: bool = True,
         saturation_adjustment: float = 1.28,
     ):
@@ -237,7 +251,10 @@ class Plotter:
             grows by this factor, i.e., edges at |f| = abs_step_factor**k. 0 (default):
             no quantization.
         add_colorbars: Add the abs and arg colorbars; a bool or a pair (abs, arg).
-        colorbar_pad: Padding of the abs and arg colorbars.
+        colorbar_pad: Gaps (in inches) between the plot and the first colorbar, and
+            between the two colorbars. With both colorbars, the tick labels of the abs
+            colorbar sit on its left, between it and the plot; the first gap is then
+            measured from the labels.
         add_axes_labels: Label the axes Re(z) and Im(z).
         saturation_adjustment: Chroma of the colors; 0 gives a grey image.
         """
@@ -361,7 +378,7 @@ def plot(
     num_arg_steps: int = 0,
     abs_step_factor: float = 0,
     add_colorbars: bool | tuple[bool, bool] = True,
-    colorbar_pad: tuple[float, float] = (0.2, 0.5),
+    colorbar_pad: tuple[float, float] = (0.2, 0.2),
     add_axes_labels: bool = True,
     saturation_adjustment: float = 1.28,
     supersampling: int = 4,
@@ -380,7 +397,10 @@ def plot(
         grows by this factor, i.e., edges at |f| = abs_step_factor**k. 0 (default):
         no quantization.
     add_colorbars: Add the abs and arg colorbars; a bool or a pair (abs, arg).
-    colorbar_pad: Padding of the abs and arg colorbars.
+    colorbar_pad: Gaps (in inches) between the plot and the first colorbar, and
+        between the two colorbars. With both colorbars, the tick labels of the abs
+        colorbar sit on its left, between it and the plot; the first gap is then
+        measured from the labels.
     add_axes_labels: Label the axes Re(z) and Im(z).
     saturation_adjustment: Chroma of the colors; 0 gives a grey image.
     supersampling: Adaptive supersampling against aliasing, e.g., close to essential
@@ -490,7 +510,7 @@ def _plot(
     num_arg_steps: int = 0,
     abs_step_factor: float = 0,
     add_colorbars: bool | tuple[bool, bool] = True,
-    colorbar_pad: tuple[float, float] = (0.2, 0.5),
+    colorbar_pad: tuple[float, float] = (0.2, 0.2),
     add_axes_labels: bool = True,
     saturation_adjustment: float = 1.28,
 ):
@@ -553,13 +573,21 @@ def _decorate(
     # tall plots and fat for wide ones).
     cbar_width = axes_size.AxesY(ax, aspect=1 / 20)
 
+    # Fixed sizes can still be adjusted after the colorbars are drawn.
+    pad0 = axes_size.Fixed(colorbar_pad[0])
     if add_colorbars[0]:
-        cax = divider.append_axes("right", size=cbar_width, pad=colorbar_pad[0])
+        cax = divider.append_axes("right", size=cbar_width, pad=pad0)
         _add_colorbar_abs(cax, abs_step_factor)
 
     if add_colorbars[1]:
-        # if it's the only colorbar, it gets the first pad
-        pad = colorbar_pad[1] if add_colorbars[0] else colorbar_pad[0]
+        pad = pad0
+        if add_colorbars[0]:
+            # Put the ticks of the abs colorbar on its left, between it and the plot,
+            # and make room for them there. Nothing sits between the two colorbars
+            # then, so they get a fixed gap.
+            cax.yaxis.tick_left()
+            pad0.fixed_size = _tick_label_overhang(cax) + colorbar_pad[0]
+            pad = colorbar_pad[1]
         cax = divider.append_axes("right", size=cbar_width, pad=pad)
         _add_colorbar_arg(cax, saturation_adjustment, num_arg_steps)
     return plt
