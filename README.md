@@ -56,6 +56,9 @@ Features of this software:
   `abs(1/z)` is exactly as light as `abs(z)` is dark. The scaling has fat tails, so
   lightness keeps changing over many orders of magnitude instead of saturating to
   pure black/white (see `cplot.scale_abs`).
+- At any given `abs(z)`, all hues have the same luminance. This keeps the black dots
+  of zeros and the white dots of poles exactly where they are, also when the colors
+  around them differ a lot (as on the two sides of the real axis for real functions).
 - For `arg(z) == 0`, the color is red, for `arg(z) == pi/2` it's yellow/olive, for `arg(z) = pi` it's teal, and for `arg(z) = -pi / 2` it's violet (the conventional red → yellow → green → cyan → blue → magenta direction).
 
 #### Steps

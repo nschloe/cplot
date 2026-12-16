@@ -4,7 +4,6 @@ import cplot
 from cplot._colors import (
     _CORRECTION_T,
     _HUE_CORRECTION,
-    _LIGHTNESS_CORRECTION,
     lightness_r,
     srgb1_grey,
 )
@@ -62,10 +61,24 @@ def test_conventional_direction():
     assert minus_i[2] > minus_i[1]  # -i: blue-violet
 
 
-def test_correction_tables():
-    for table in (_HUE_CORRECTION, _LIGHTNESS_CORRECTION):
-        assert table.shape == _CORRECTION_T.shape
-        assert np.all(np.abs(table) < 0.15)
+def test_correction_table():
+    assert _HUE_CORRECTION.shape == _CORRECTION_T.shape
+    assert np.all(np.abs(_HUE_CORRECTION) < 0.15)
+
+
+def _luminance(srgb1):
+    lin = np.where(srgb1 <= 0.04045, srgb1 / 12.92, ((srgb1 + 0.055) / 1.055) ** 2.4)
+    return lin @ np.array([0.2126, 0.7152, 0.0722])
+
+
+def test_equal_luminance():
+    # at any |f|, all hues have the luminance of the grey of that lightness; this keeps
+    # zeros and poles on the real axis from appearing shifted toward one side
+    phi = np.exp(1j * np.linspace(-np.pi, np.pi, 360, endpoint=False))
+    for r in 10.0 ** np.arange(-20.0, 21.0, 0.5):
+        y = _luminance(cplot.get_srgb1(r * phi))
+        y_grey = _luminance(cplot.get_srgb1(r * phi, saturation_adjustment=0))
+        assert np.allclose(y, y_grey, rtol=1e-12, atol=1e-15)
 
 
 def test_grey_colorbar_is_grey():

@@ -1,16 +1,17 @@
-"""Fit cplot's two hue correction tables (_HUE_CORRECTION, _LIGHTNESS_CORRECTION).
+"""Fit cplot's hue correction table _HUE_CORRECTION.
 
-On the circle |f| = 1, cplot's colors have OKLab lightness toe_inv(0.6) and constant
-chroma. This script finds, at 64 equidistant arguments,
+On the circle |f| = 1, cplot's colors are OKLab colors of lightness toe_inv(0.6) and
+constant chroma, scaled to the luminance of the grey of that lightness (see
+_equal_luminance). This script finds, at 64 equidistant arguments, a hue offset such
+that neighboring arguments are equally far apart in CAM16-UCS (even "speed" of color
+change around the circle); arg 0 stays in place. The luminance scaling depends on the
+hue, so the fit is iterated. Rerun this when the hue offset, the lightness at
+|f| = 1, or the chroma in cplot/_colors.py changes, and paste the printed table into
+_colors.py.
 
-  * a hue offset such that neighboring arguments are equally far apart in CAM16-UCS
-    (even "speed" of color change around the circle); arg 0 stays in place;
-  * an OKLab lightness offset such that all hues have the same perceived lightness
-    (Hellwig 2022 J_HK, which includes the Helmholtz-Kohlrausch effect).
-
-Both depend on each other, so they are fitted alternately. Rerun this when the hue
-offset, the lightness at |f| = 1, or the chroma in cplot/_colors.py changes, and paste
-the printed tables into _colors.py.
+It also reports the spread of Hellwig 2022 J_HK (perceived lightness including the
+Helmholtz-Kohlrausch effect) around the circle; it is not zero since cplot equalizes
+luminance instead (see the comments in _colors.py for why).
 
     uv run --with colour-science tools/fit_color_tables.py
 """
@@ -21,6 +22,7 @@ import numpy as np
 from cplot._colors import (
     _HUE_OFFSET,
     _LIGHTNESS_EXPONENT,
+    _equal_luminance,
     _toe_inv,
     oklab_to_xyz100,
     xyz100_to_srgb1,
@@ -55,11 +57,11 @@ def appearance(rgb):
     return hw.J_HK, ucs
 
 
-def colors(arg, dh, dl):
+def colors(arg, dh):
     h = arg + np.interp(arg, T, dh, period=2 * np.pi) + _HUE_OFFSET
-    L = L0 + np.interp(arg, T, dl, period=2 * np.pi)
-    lab = np.array([L, CHROMA * np.cos(h), CHROMA * np.sin(h)])
-    return np.clip(np.moveaxis(xyz100_to_srgb1(oklab_to_xyz100(lab)), 0, -1), 0, 1)
+    lab = np.array([np.full_like(arg, L0), CHROMA * np.cos(h), CHROMA * np.sin(h)])
+    xyz100 = _equal_luminance(oklab_to_xyz100(lab), L0)
+    return np.clip(np.moveaxis(xyz100_to_srgb1(xyz100), 0, -1), 0, 1)
 
 
 def periodic(x, y):
@@ -72,30 +74,22 @@ def periodic(x, y):
 def fit(iterations=4):
     a = np.linspace(-np.pi, np.pi, 4097)
     dh = np.zeros(M)
-    dl = np.zeros(M)
     for _ in range(iterations):
         # even speed: reparametrize the circle by CAM16-UCS arc length
-        _, ucs = appearance(colors(a, dh, dl))
+        _, ucs = appearance(colors(a, dh))
         arc = np.concatenate(
             [[0], np.cumsum(np.linalg.norm(np.diff(ucs, axis=0), axis=1))]
         )
         target = -np.pi + arc / arc[-1] * 2 * np.pi
         target -= np.interp(0.0, a, target)  # keep arg 0 fixed
         hue = a + np.interp(a, T, dh, period=2 * np.pi)
-        a_of_t = np.interp(T, *periodic(target, a))
         dh = np.interp(T, *periodic(target, hue)) - T
-        dl = np.interp(a_of_t, T, dl, period=2 * np.pi)  # carry lightness along
-        # equal perceived lightness: fixed-point iteration on J_HK
-        J_target = appearance(colors(T, dh, np.zeros(M)))[0].mean()
-        for _ in range(40):
-            J = appearance(colors(T, dh, dl))[0]
-            dl += (J_target - J) * 0.008
-    return dh, dl
+    return dh
 
 
-def report(dh, dl):
+def report(dh):
     x = np.linspace(-np.pi, np.pi, 1440, endpoint=False)
-    J, ucs = appearance(colors(x, dh, dl))
+    J, ucs = appearance(colors(x, dh))
     step = np.linalg.norm(np.roll(ucs, -1, axis=0) - ucs, axis=1)
     step /= step.mean()
     w = 20  # 5° windows
@@ -111,7 +105,6 @@ def fmt(name, v):
 
 
 if __name__ == "__main__":
-    dh, dl = fit()
-    report(dh, dl)
+    dh = fit()
+    report(dh)
     print(fmt("_HUE_CORRECTION", dh))
-    print(fmt("_LIGHTNESS_CORRECTION", dl))
