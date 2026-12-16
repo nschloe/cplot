@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import math
 import warnings
 from typing import Callable
 
@@ -9,7 +8,6 @@ import numpy as np
 from matplotlib import cm, colors
 from matplotlib.backend_bases import RendererBase
 from matplotlib.image import AxesImage
-from matplotlib.transforms import Bbox, TransformedBbox
 from mpl_toolkits.axes_grid1 import axes_size, make_axes_locatable
 
 from ._colors import get_srgb1, scale_abs_inv, scale_log_abs
@@ -312,40 +310,15 @@ class _FunctionImage(AxesImage):
         if key != self._render_key:
             self.set_data(self._render((x0, x1, nx), (y0, y1, ny)))
             self._render_key = key
-        bbox = Bbox(np.array([[x0, y0], [x1, y1]]))
-        clip = (
-            (self.get_clip_box() or self.axes.bbox)
-            if self.get_clip_on()
-            else self.get_figure(root=True).bbox
-        )
-        if not unsampled:
-            # The data is on the device pixel grid already; only crop it to the
-            # pixels touched by the clip box (the renderer clips partial pixels).
-            # Don't go through _make_image: before matplotlib 3.11, it stretches the
-            # image to the fractional clip box, i.e., resamples it.
-            cx0, cy0, cx1, cy1 = clip.extents * magnification
-            ix0, iy0 = max(int(px0), math.floor(cx0)), max(int(py0), math.floor(cy0))
-            ix1, iy1 = min(int(px1), math.ceil(cx1)), min(int(py1), math.ceil(cy1))
-            if ix0 >= ix1 or iy0 >= iy1:
-                return None, 0, 0, None
-            # origin="lower": row 0 is the bottom row, as the renderer expects
-            data = self._A[
-                iy0 - int(py0) : iy1 - int(py0), ix0 - int(px0) : ix1 - int(px0)
-            ]
-            out = self.to_rgba(data, bytes=True, norm=False)
-            alpha = self._get_scalar_alpha()
-            if alpha != 1.0:
-                out = out.copy()  # to_rgba may return its input for uint8 data
-                out[..., 3] = (out[..., 3] * alpha).astype(np.uint8)
-            return out, ix0 / magnification, iy0 / magnification, None
-        return self._make_image(
-            self._A,
-            bbox,
-            TransformedBbox(bbox, trans),
-            clip,
-            magnification,
-            unsampled=unsampled,
-        )
+        out = self.to_rgba(self._A, bytes=True, norm=False)
+        alpha = self._get_scalar_alpha()
+        if alpha != 1.0:
+            out = out.copy()  # to_rgba may return its input for uint8 data
+            out[..., 3] = (out[..., 3] * alpha).astype(np.uint8)
+        # The data is on the device pixel grid already. The renderer clips it to the
+        # Axes (see plot()). The unsampled path (for vector backends) is only taken
+        # with interpolation="none", never here.
+        return out, px0 / magnification, py0 / magnification, None
 
 
 def _check_supersampling(supersampling: int) -> None:
@@ -444,16 +417,12 @@ def plot(
 
     ax = plt.gca()
     if len(x_range) == 3:
-        ax.imshow(
-            render(x_range, y_range),
-            extent=extent,
-            # Don't use "nearest" interpolation, it creates color blocking artifacts:
-            # <https://github.com/matplotlib/matplotlib/issues/21499>
-            origin="lower",
-            aspect="equal",
-        )
+        _imshow(ax, render(x_range, y_range), extent)
     else:
-        ax.add_image(_FunctionImage(ax, render, extent))
+        im = _FunctionImage(ax, render, extent)
+        # clip to the Axes like imshow does; add_image doesn't
+        im.set_clip_path(ax.patch)
+        ax.add_image(im)
         ax.set_xlim(extent[0], extent[1])
         ax.set_ylim(extent[2], extent[3])
         ax.set_aspect("equal")
@@ -501,6 +470,18 @@ def _render(
     )
 
 
+def _imshow(ax, rgba: np.ndarray, extent: tuple[float, float, float, float]) -> None:
+    """Show a precomputed (fixed-resolution) image, bottom row first."""
+    ax.imshow(
+        rgba,
+        extent=extent,
+        # Don't use "nearest" interpolation, it creates color blocking artifacts:
+        # <https://github.com/matplotlib/matplotlib/issues/21499>
+        origin="lower",
+        aspect="equal",
+    )
+
+
 def _plot(
     Z: np.ndarray,
     fz: np.ndarray,
@@ -518,7 +499,8 @@ def _plot(
     _check(num_arg_steps, abs_step_factor)
     ny, nx = Z.shape
     ax = plt.gca()
-    ax.imshow(
+    _imshow(
+        ax,
         _render(
             Z,
             fz,
@@ -528,11 +510,7 @@ def _plot(
             abs_step_factor,
             saturation_adjustment,
         ),
-        extent=extent,
-        # Don't use "nearest" interpolation, it creates color blocking artifacts:
-        # <https://github.com/matplotlib/matplotlib/issues/21499>
-        origin="lower",
-        aspect="equal",
+        extent,
     )
     return _decorate(
         ax,
