@@ -91,8 +91,8 @@ def test_plot_and_colorbars():
     plt.figure()
     cplot.plot(
         lambda z: np.sin(z**3) / z,
-        (-2, 2, 100),
-        (-2, 2, 100),
+        (-2, 2),
+        (-2, 2),
         num_arg_steps=12,
         abs_step_factor=2,
     )
@@ -109,7 +109,7 @@ def test_plot_and_colorbars():
 
 def test_colorbars_unquantized():
     plt.figure()
-    cplot.plot(np.sin, (-1, 1, 50), (-1, 1, 50))
+    cplot.plot(np.sin, (-1, 1), (-1, 1))
     ax_abs, ax_arg = plt.gcf().axes[1:]
     _, counts = np.unique(_colorbar_colors(ax_arg), axis=0, return_counts=True)
     assert np.all(counts <= 2)
@@ -117,7 +117,7 @@ def test_colorbars_unquantized():
 
 def test_abs_ticks_unquantized():
     plt.figure()
-    cplot.plot(np.sin, (-1, 1, 50), (-1, 1, 50))
+    cplot.plot(np.sin, (-1, 1), (-1, 1))
     ax_abs = plt.gcf().axes[1]
     labels = [t.get_text() for t in ax_abs.get_yticklabels()]
     assert labels == ["$0$", "$1$", "$\\infty$"]
@@ -135,7 +135,7 @@ def test_abs_ticks_unquantized():
 )
 def test_abs_ticks_quantized(base, expected):
     plt.figure()
-    cplot.plot(np.sin, (-1, 1, 50), (-1, 1, 50), abs_step_factor=base)
+    cplot.plot(np.sin, (-1, 1), (-1, 1), abs_step_factor=base)
     ax_abs = plt.gcf().axes[1]
     labels = [t.get_text() for t in ax_abs.get_yticklabels()]
     assert labels == ["$0$", *expected, "$\\infty$"]

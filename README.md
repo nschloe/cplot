@@ -29,13 +29,14 @@ def f(z):
 
 plt = cplot.plot(
     f,
-    (-2.0, +2.0, 400),
-    (-2.0, +2.0, 400),
+    (-2.0, +2.0),
+    (-2.0, +2.0),
     # num_arg_steps: int = 0,
     # abs_step_factor: float = 0,
     # add_colorbars: bool = True,
     # add_axes_labels: bool = True,
     # saturation_adjustment: float = 1.28,
+    # supersampling: int = 4,
 )
 plt.show()
 ```
@@ -59,6 +60,13 @@ Features of this software:
 - At any given `abs(z)`, all hues have the same luminance. This keeps the black dots
   of zeros and the white dots of poles exactly where they are, also when the colors
   around them differ a lot (as on the two sides of the real axis for real functions).
+- `f` is evaluated when the figure is drawn, at exactly one point per pixel of the
+  output (for the actual figure size and dpi, also in `savefig`), so the image is
+  never resampled or blurred. Set the resolution via the figure size and dpi, e.g.,
+  `plt.figure(figsize=(6, 6), dpi=150)` or `savefig(..., dpi=300)`.
+- Pixels whose color changes strongly within the pixel, e.g., close to essential
+  singularities, are adaptively supersampled and averaged in linear light, so they show
+  the average color instead of a random sample (`supersampling`, default 4×4).
 - For `arg(z) == 0`, the color is red, for `arg(z) == pi/2` it's yellow/olive, for `arg(z) = pi` it's teal, and for `arg(z) = -pi / 2` it's violet (the conventional red → yellow → green → cyan → blue → magenta direction).
 
 #### Steps
@@ -72,8 +80,8 @@ import cplot
 
 plt = cplot.plot(
     lambda z: np.sin(z**3) / z,
-    (-2.0, +2.0, 400),
-    (-2.0, +2.0, 400),
+    (-2.0, +2.0),
+    (-2.0, +2.0),
     num_arg_steps=16,
     abs_step_factor=2,
 )

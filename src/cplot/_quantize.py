@@ -85,24 +85,52 @@ def quantize(
         raise ValueError(f"Expected a 2D array, got shape {fz.shape}.")
     if not num_arg_steps and not abs_step_factor:
         return fz
+    du, dv = _gradients(fz, num_arg_steps, abs_step_factor)
+    return _quantize_values(fz, du, dv, num_arg_steps, abs_step_factor)
 
+
+def _gradients(
+    fz: np.ndarray, num_arg_steps: int, abs_step_factor: float
+) -> tuple[np.ndarray | None, np.ndarray | None]:
+    """Screen-space gradients (steps per pixel) of the abs and arg step functions on
+    the 2D pixel grid fz; None where that quantization is off."""
+    du = dv = None
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        if abs_step_factor:
+            u = np.log(np.abs(fz)) / np.log(abs_step_factor)
+            du = _grad_mag(_axis_diffs(lambda a: np.diff(a, axis=0), u), u.shape)
+        if num_arg_steps:
+            # angle differences via quotients: no jumps at the branch cut
+            dv = (
+                num_arg_steps
+                / (2 * np.pi)
+                * _grad_mag(
+                    _axis_diffs(lambda a: np.angle(a[1:] / a[:-1]), fz), fz.shape
+                )
+            )
+    return du, dv
+
+
+def _quantize_values(
+    fz: np.ndarray,
+    du: np.ndarray | None,
+    dv: np.ndarray | None,
+    num_arg_steps: int,
+    abs_step_factor: float,
+) -> np.ndarray:
+    """Quantize the values fz (any shape), given the gradients du, dv (broadcastable
+    to fz) of the pixels they belong to."""
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
         absval = np.abs(fz)
         angle = np.angle(fz)
 
         if abs_step_factor:
             u = np.log(absval) / np.log(abs_step_factor)
-            du = _grad_mag(_axis_diffs(lambda a: np.diff(a, axis=0), u), u.shape)
             absval = abs_step_factor ** _soft_stair(u, du)
 
         if num_arg_steps:
             scale = num_arg_steps / (2 * np.pi)
-            v = angle * scale
-            # angle differences via quotients: no jumps at the branch cut
-            dv = scale * _grad_mag(
-                _axis_diffs(lambda a: np.angle(a[1:] / a[:-1]), fz), fz.shape
-            )
-            angle = _soft_stair(v, dv) / scale
+            angle = _soft_stair(angle * scale, dv) / scale
 
         out = absval * np.exp(1j * angle)
 

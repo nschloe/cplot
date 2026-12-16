@@ -90,4 +90,7 @@ def test_grey_colorbar_is_grey():
 
 
 def test_constant_function():
-    cplot.plot(lambda z: 2.0, (-1, 1, 20), (-1, 1, 20))
+    import matplotlib.pyplot as plt
+
+    cplot.plot(lambda z: 2.0, (-1, 1), (-1, 1))
+    plt.gcf().canvas.draw()

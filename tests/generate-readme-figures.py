@@ -441,26 +441,26 @@ def mittag_leffler(z, alpha: float, num_terms: int = 300):
 if not only:
     # First function from the SIAM-100-digit challenge
     # <https://en.wikipedia.org/wiki/Hundred-dollar,_Hundred-digit_Challenge_problems>
-    n = 401
     cplot.plot(
         lambda z: np.cos(np.log(z) / z) / z,
-        (-1, 1, n),
-        (-1, 1, n),
+        (-1, 1),
+        (-1, 1),
         abs_step_factor=10.0,
     )
-    plt.savefig(plot_dir / "siam.png", transparent=True, bbox_inches="tight")
+    # fig.savefig: plt.savefig redraws (and thus re-evaluates f) after saving
+    plt.gcf().savefig(plot_dir / "siam.png", transparent=True, bbox_inches="tight")
     plt.clf()
 
     n = 400
     # only the absolute value: no colors
     cplot.plot(
         lambda z: np.sin(z**3) / z,
-        (-2, 2, n),
-        (-2, 2, n),
+        (-2, 2),
+        (-2, 2),
         saturation_adjustment=0.0,
         add_colorbars=(True, False),
     )
-    plt.savefig(plot_dir / "sinz3z-abs.png", bbox_inches="tight")
+    plt.gcf().savefig(plot_dir / "sinz3z-abs.png", bbox_inches="tight")
     plt.clf()
 
     # only the argument (phase portrait): constant lightness
@@ -471,21 +471,23 @@ if not only:
     plt.imshow(rgb, extent=p.extent, origin="lower")
     plt.xlabel("Re(z)")
     plt.ylabel("Im(z)", rotation="horizontal", labelpad=10)
-    plt.savefig(plot_dir / "sinz3z-arg.png", bbox_inches="tight")
+    plt.gcf().savefig(plot_dir / "sinz3z-arg.png", bbox_inches="tight")
     plt.clf()
 
     cplot.plot(
         lambda z: np.sin(z**3) / z,
-        (-2, 2, n),
-        (-2, 2, n),
+        (-2, 2),
+        (-2, 2),
         num_arg_steps=16,
         abs_step_factor=2,
     )
-    plt.savefig(plot_dir / "sinz3z-steps.png", transparent=True, bbox_inches="tight")
+    plt.gcf().savefig(
+        plot_dir / "sinz3z-steps.png", transparent=True, bbox_inches="tight"
+    )
     plt.clf()
 
-    cplot.plot(lambda z: np.sin(z**3) / z, (-2, 2, n), (-2, 2, n))
-    plt.savefig(plot_dir / "sinz3z.png", transparent=True, bbox_inches="tight")
+    cplot.plot(lambda z: np.sin(z**3) / z, (-2, 2), (-2, 2))
+    plt.gcf().savefig(plot_dir / "sinz3z.png", transparent=True, bbox_inches="tight")
     plt.clf()
 
 
@@ -818,18 +820,13 @@ args = [
 ]
 
 
-def render(filename, fun, x, y, n=400):
-    m = int(n * (y[1] - y[0]) / (x[1] - x[0]))
+def render(filename, fun, x, y):
+    fig = plt.figure()
+    cplot.plot(fun, x, y, add_colorbars=False, add_axes_labels=False)
+    # f is evaluated at draw time; fig.savefig (unlike plt.savefig) draws only once
     with np.errstate(all="ignore"):
-        cplot.plot(
-            fun,
-            (x[0], x[1], n),
-            (y[0], y[1], m),
-            add_colorbars=False,
-            add_axes_labels=False,
-        )
-    plt.savefig(plot_dir / filename, transparent=True, bbox_inches="tight")
-    plt.close()
+        fig.savefig(plot_dir / filename, transparent=True, bbox_inches="tight")
+    plt.close(fig)
 
 
 def _render_job(k):
