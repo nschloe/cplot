@@ -614,7 +614,7 @@ if not only:
         lambda z: np.sin(z**3) / z,
         (-2, 2),
         (-2, 2),
-        num_arg_steps=16,
+        num_arg_steps=8,
         abs_step_factor=2,
     )
     plt.gcf().savefig(

@@ -82,7 +82,7 @@ plt = cplot.plot(
     lambda z: np.sin(z**3) / z,
     (-2.0, +2.0),
     (-2.0, +2.0),
-    num_arg_steps=16,
+    num_arg_steps=8,
     abs_step_factor=2,
 )
 plt.show()
@@ -92,8 +92,8 @@ plt.show()
   <img src="https://nschloe.github.io/cplot/sinz3z-steps.png" width="60%">
 </p>
 
-- `num_arg_steps` is the number of hues per full turn. The edges between them sit at
-  `arg(z) == k * 2 * pi / num_arg_steps`; for multiples of 4, they include
+- `num_arg_steps` is the number of hues per full turn; 8 is a good choice. The edges
+  between them sit at `arg(z) == k * 2 * pi / num_arg_steps`; for multiples of 4, they include
   `0`, `pi / 2`, `pi`, and `-pi / 2`.
 - `abs_step_factor` gives a new lightness step every time `abs(z)` grows by that
   factor, i.e., the edges sit at `abs(z) == abs_step_factor ** k`. The abs

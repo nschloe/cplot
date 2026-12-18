@@ -261,7 +261,8 @@ class Plotter:
 
         fz: Function values, same shape as self.Z (or broadcastable to it).
         num_arg_steps: Quantize the argument: number of hues per full turn, with edges at
-            arg = k * 2 * pi / num_arg_steps. 0 (default): no quantization.
+            arg = k * 2 * pi / num_arg_steps. 8 is a good choice. 0 (default): no
+            quantization.
         abs_step_factor: Quantize the absolute value: a new lightness step each time |f|
             grows by this factor, i.e., edges at |f| = abs_step_factor**k. 0 (default):
             no quantization.
@@ -407,7 +408,8 @@ def plot(
         resolution is hence set via the figure size and dpi. (min, max, number of
         pixels) is deprecated.
     num_arg_steps: Quantize the argument: number of hues per full turn, with edges at
-        arg = k * 2 * pi / num_arg_steps. 0 (default): no quantization.
+        arg = k * 2 * pi / num_arg_steps. 8 is a good choice. 0 (default): no
+        quantization.
     abs_step_factor: Quantize the absolute value: a new lightness step each time |f|
         grows by this factor, i.e., edges at |f| = abs_step_factor**k. 0 (default):
         no quantization.
