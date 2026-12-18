@@ -473,7 +473,7 @@ _kac_coefficients = np.random.default_rng(0).standard_normal(51)
 
 
 def kac_polynomial(z):
-    # https://en.wikipedia.org/wiki/Kac_polynomial
+    # https://arxiv.org/abs/1807.11594
     return np.polynomial.polynomial.polyval(z, _kac_coefficients)
 
 

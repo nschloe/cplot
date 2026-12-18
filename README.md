@@ -4,7 +4,7 @@
 </p>
 
 [![PyPi Version](https://img.shields.io/pypi/v/cplot.svg?style=flat-square)](https://pypi.org/project/cplot)
-[![PyPI pyversions](https://img.shields.io/pypi/pyversions/cplot.svg?style=flat-square)](https://pypi.org/pypi/cplot/)
+[![PyPI pyversions](https://img.shields.io/pypi/pyversions/cplot.svg?style=flat-square)](https://pypi.org/project/cplot/)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.5599493.svg)](https://doi.org/10.5281/zenodo.5599493)
 
 cplot helps plotting complex-valued functions in a visually appealing manner.
@@ -239,7 +239,7 @@ The zeros of orthogonal polynomials are on [-1, 1]. Those of polynomials with ra
 
 |    <img src="https://nschloe.github.io/cplot/chebyshev-t10.png" width="70%">    |   <img src="https://nschloe.github.io/cplot/legendre-p10.png" width="70%">    | <img src="https://nschloe.github.io/cplot/kac-polynomial.png" width="70%">  |
 | :-----------------------------------------------------------------------------: | :---------------------------------------------------------------------------: | :-------------------------------------------------------------------------: |
-| [Chebyshev polynomial](https://en.wikipedia.org/wiki/Chebyshev_polynomials) T₁₀ | [Legendre polynomial](https://en.wikipedia.org/wiki/Legendre_polynomials) P₁₀ | [Kac polynomial](https://en.wikipedia.org/wiki/Kac_polynomial) of degree 50 |
+| [Chebyshev polynomial](https://en.wikipedia.org/wiki/Chebyshev_polynomials) T₁₀ | [Legendre polynomial](https://en.wikipedia.org/wiki/Legendre_polynomials) P₁₀ |       [Kac polynomial](https://arxiv.org/abs/1807.11594) of degree 50       |
 
 | <img src="https://nschloe.github.io/cplot/sin.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cos.png" width="70%"> | <img src="https://nschloe.github.io/cplot/tan.png" width="70%"> |
 | :-------------------------------------------------------------: | :-------------------------------------------------------------: | :-------------------------------------------------------------: |
@@ -497,7 +497,7 @@ Continued fractions and series. The [Rogers–Ramanujan continued fraction](http
 | :------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------: | :------------------------------------------------------------------: |
 |                          `Bi'(z) / Bi(z)` (2013)                           |                        `G(1 + z) * G(1 - z)` (2023)                         |                        Riesz function (2020)                         |
 
-Dynamics. A [Siegel disk](https://en.wikipedia.org/wiki/Siegel_disc): 200 iterations of `z ** 2 + c * z`, `c = exp(1j * pi * (sqrt(5) - 1))`, minus `z`. Five iterations of `z ** 2 - 1 / (16 * z ** 2)` (a Sierpiński curve Julia set) and 22 iterations of `(1 / e + 1 / 50) * exp(z)` (a [Cantor bouquet](https://en.wikipedia.org/wiki/Cantor_bouquet)).
+Dynamics. A [Siegel disk](https://en.wikipedia.org/wiki/Siegel_disc): 200 iterations of `z ** 2 + c * z`, `c = exp(1j * pi * (sqrt(5) - 1))`, minus `z`. Five iterations of `z ** 2 - 1 / (16 * z ** 2)` (a Sierpiński curve Julia set) and 22 iterations of `(1 / e + 1 / 50) * exp(z)` (a [Cantor bouquet](https://arxiv.org/abs/2209.03284)).
 
 | <img src="https://nschloe.github.io/cplot/cb-siegel.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-sierpinski.png" width="70%"> | <img src="https://nschloe.github.io/cplot/cb-cantor-bouquet.png" width="70%"> |
 | :-------------------------------------------------------------------: | :-----------------------------------------------------------------------: | :---------------------------------------------------------------------------: |
@@ -526,7 +526,7 @@ Dynamics. A [Siegel disk](https://en.wikipedia.org/wiki/Siegel_disc): 200 iterat
 - [Elias Wegert,
   Calendars _Complex Beauties_, 2011-2024](https://blogs.hrz.tu-freiberg.de/mathekalender/english/)
 - [Elias Wegert, _Visual Complex
-  Functions_, 2012](https://www.springer.com/gp/book/9783034801799)
+  Functions_, 2012](https://link.springer.com/book/10.1007/978-3-0348-0180-5)
 - [empet, _Visualizing complex-valued functions with Matplotlib and Mayavi, Domain coloring method_, 2014](https://nbviewer.org/github/empet/Math/blob/master/DomainColoring.ipynb)
 - [John D. Cook, _Visualizing complex
   functions_, 2017](https://www.johndcook.com/blog/2017/11/09/visualizing-complex-functions/)
