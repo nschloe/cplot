@@ -364,6 +364,18 @@ More relatives of Gamma: `G(z + 1) = gamma(z) * G(z)`, `B(z, 1/2) = gamma(z) * g
 | :-----------------------------------------------------------------: | :-----------------------------------------------------------------: | :---------------------------------------------------------------------: |
 |   [Airy function Ai](https://en.wikipedia.org/wiki/Airy_function)   |          [Bi](https://en.wikipedia.org/wiki/Airy_function)          | [Exponentially scaled eAi](https://en.wikipedia.org/wiki/Airy_function) |
 
+The derivatives Ai′ and Bi′. Ai is the diffraction integral of a fold caustic; the [Pearcey integral](https://en.wikipedia.org/wiki/Pearcey_integral) `Pe(x, y) = ∫ exp(i (t⁴ + x t² + y t)) dt` is the one of a cusp (shown with `y` horizontal, `x` vertical). Its zeros form a lattice inside the cusp.
+
+| <img src="https://nschloe.github.io/cplot/airy-ai-prime.png" width="70%"> | <img src="https://nschloe.github.io/cplot/airy-bi-prime.png" width="70%"> |      <img src="https://nschloe.github.io/cplot/pearcey.png" width="70%">      |
+| :-----------------------------------------------------------------------: | :-----------------------------------------------------------------------: | :---------------------------------------------------------------------------: |
+|                                    Ai′                                    |                                    Bi′                                    | [Pearcey integral](https://en.wikipedia.org/wiki/Pearcey_integral) `Pe(x, y)` |
+
+The [Wright omega function](https://en.wikipedia.org/wiki/Wright_omega_function) solves `w + log(w) = z`; it is discontinuous across `Im z = ±π`, `Re z ≤ −1`. The [Bessel–Clifford function](https://en.wikipedia.org/wiki/Bessel%E2%80%93Clifford_function) `C₀(z) = ₀F₁(; 1; z)` is entire.
+
+|   <img src="https://nschloe.github.io/cplot/wright-omega.png" width="70%">   |         <img src="https://nschloe.github.io/cplot/bessel-clifford-0.png" width="70%">         |             <img src="https://nschloe.github.io/cplot/ellipj-sc-06.png" width="70%">              |
+| :--------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------: |
+| [Wright omega function](https://en.wikipedia.org/wiki/Wright_omega_function) | [Bessel–Clifford function](https://en.wikipedia.org/wiki/Bessel%E2%80%93Clifford_function) C₀ | [Jacobi elliptic](https://en.wikipedia.org/wiki/Jacobi_elliptic_functions) sc = sn / cn (m = 0.6) |
+
 ₀F₁ and ₁F₁ are entire; ₂F₁ has a branch cut along [1, ∞).
 
 |                      <img src="https://nschloe.github.io/cplot/hyp0f1.png" width="70%">                      |                       <img src="https://nschloe.github.io/cplot/hyp1f1.png" width="70%">                       |             <img src="https://nschloe.github.io/cplot/hyp2f1.png" width="70%">              |
@@ -403,6 +415,12 @@ Modular functions of τ in the upper half-plane.
 |   <img src="https://nschloe.github.io/cplot/dedekind-eta.png" width="70%">   | <img src="https://nschloe.github.io/cplot/kleinj.png" width="70%"> |    <img src="https://nschloe.github.io/cplot/modular-lambda.png" width="70%">    |
 | :--------------------------------------------------------------------------: | :----------------------------------------------------------------: | :------------------------------------------------------------------------------: |
 | [Dedekind eta function](https://en.wikipedia.org/wiki/Dedekind_eta_function) | [Klein's _j_-invariant](https://en.wikipedia.org/wiki/J-invariant) | [Modular lambda function](https://en.wikipedia.org/wiki/Modular_lambda_function) |
+
+Modular forms span many orders of magnitude. Multiplying a form of weight _k_ by `Im(τ) ** (k / 2)` leaves the argument alone and makes the modulus invariant under the modular group (the [Petersson](https://en.wikipedia.org/wiki/Petersson_inner_product) norm), so every copy of the fundamental domain looks the same. Δ is normalized by its Petersson norm and shown on the nome disk.
+
+| <img src="https://nschloe.github.io/cplot/petersson-g4.png" width="70%"> | <img src="https://nschloe.github.io/cplot/petersson-g6.png" width="70%"> | <img src="https://nschloe.github.io/cplot/petersson-discriminant.png" width="70%"> |
+| :----------------------------------------------------------------------: | :----------------------------------------------------------------------: | :--------------------------------------------------------------------------------: |
+|                            `G₄(τ) Im(τ) ** 2`                            |                            `G₆(τ) Im(τ) ** 3`                            |                              `Δ(τ) Im(τ) ** 6 / ‖Δ‖`                               |
 
 Iteration: 10 [Newton steps](https://en.wikipedia.org/wiki/Newton_fractal) for `z ** 3 - 1`; 8 iterations of `z ** 2 + c`, as a function of the starting point ([Julia](https://en.wikipedia.org/wiki/Julia_set), `c = -0.8 + 0.156j`) and of `c` ([Mandelbrot](https://en.wikipedia.org/wiki/Mandelbrot_set), starting at 0).
 

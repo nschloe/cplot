@@ -39,8 +39,10 @@ from scipy.special import (
     shichi,
     sici,
     wofz,
+    wrightomega,
     yv,
 )
+from scipy.special import zeta as _scipy_zeta
 
 import cplot
 
@@ -332,6 +334,100 @@ def modular_discriminant(q, num_terms: int = 150):
         qn = qn * q
         out *= (1 - qn) ** 24
     return out
+
+
+def pearcey(x, y, num_nodes: int = 1000):
+    """
+    Pearcey integral Pe(x, y) = int exp(i (t^4 + x t^2 + y t)) dt for real x, y,
+    https://en.wikipedia.org/wiki/Pearcey_integral. Trapezoidal rule on the contour
+    t = s + i delta(s), delta = 0.6 tanh(phi'(s) / 6), on which the integrand stays
+    bounded by about 1 and decays like exp(-2.4 |s|^3).
+    """
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    s, ds = np.linspace(-4.5, 4.5, num_nodes, retstep=True)
+    out = np.empty(np.broadcast(x, y).shape, dtype=complex)
+    xf = np.broadcast_to(x, out.shape).ravel()
+    yf = np.broadcast_to(y, out.shape).ravel()
+    of = out.reshape(-1)
+    chunk = 4096
+    for k in range(0, of.size, chunk):
+        xx = xf[k : k + chunk, None]
+        yy = yf[k : k + chunk, None]
+        th = np.tanh((4 * s**3 + 2 * xx * s + yy) / 6)
+        t = s + 0.6j * th
+        dt = 1 + 0.1j * (12 * s**2 + 2 * xx) * (1 - th**2)
+        t2 = t * t
+        integrand = np.exp(1j * (t2 * t2 + xx * t2 + yy * t)) * dt
+        of[k : k + chunk] = ds * np.sum(integrand, axis=1)
+    return out
+
+
+def petersson_weighted(f_q, weight: float) -> Callable:
+    """
+    For a modular form F of the given weight for SL(2, Z), given as a function f_q of
+    the nome q = exp(2 pi i tau), return tau -> F(tau) * Im(tau)^(weight / 2). The
+    factor leaves the argument alone and makes the modulus SL(2, Z)-invariant (the
+    Petersson norm), so the plot shows the same lightness on every copy of the
+    fundamental domain. F is evaluated after moving tau into the fundamental domain,
+    using F(tau + 1) = F(tau), F(-1/tau) = tau^weight F(tau).
+    """
+
+    def fun(tau):
+        tau = np.asarray(tau, dtype=complex)
+        out = np.full(tau.shape, np.nan, dtype=complex)
+        ok = tau.imag > 0
+        t = tau[ok]
+        factor = np.ones_like(t)
+        with np.errstate(all="ignore"):
+            for _ in range(200):
+                t -= np.round(t.real)
+                flip = np.abs(t) < 1
+                if not flip.any():
+                    break
+                factor[flip] *= t[flip] ** (-weight)
+                t[flip] = -1 / t[flip]
+            else:
+                factor[np.abs(t) < 1] = np.nan
+            out[ok] = (
+                factor * f_q(np.exp(2j * np.pi * t)) * tau[ok].imag ** (weight / 2)
+            )
+        return out
+
+    return fun
+
+
+def eisenstein_g_q(k: int, num_terms: int = 10) -> Callable:
+    """
+    G_2k = 2 zeta(2k) (1 + 2 / zeta(1 - 2k) sum n^(2k-1) q^n / (1 - q^n)) as a
+    function of the nome q = exp(2 pi i tau)
+    """
+
+    def fun(q):
+        n = np.arange(1, num_terms + 1)[:, None]
+        s = (n ** (2 * k - 1) * q**n / (1 - q**n)).sum(axis=0)
+        return 2 * _scipy_zeta(2 * k) * (1 + 2 / _scipy_zeta(1 - 2 * k) * s)
+
+    return fun
+
+
+def discriminant_q(q, num_terms: int = 10):
+    # Delta / (2 pi)^12 = q prod (1 - q^n)^24, divided by its Petersson norm
+    n = np.arange(1, num_terms + 1)[:, None]
+    return q * np.prod((1 - q**n) ** 24, axis=0) / np.sqrt(1.035362056804321e-06)
+
+
+def on_nome_disk(fun_tau: Callable) -> Callable:
+    """q -> fun_tau(tau) with q = exp(2 pi i tau), inside the unit disk only."""
+
+    def fun(q):
+        q = np.asarray(q, dtype=complex)
+        out = np.full(q.shape, np.nan, dtype=complex)
+        inside = (np.abs(q) < 1) & (q != 0)
+        out[inside] = fun_tau(np.log(q[inside]) / (2j * np.pi))
+        return out
+
+    return fun
 
 
 def modular_lambda(tau):
@@ -798,6 +894,19 @@ args = [
     ("airy-ai.png", lambda z: airy(z)[0], (-6, +6), (-6, +6)),
     ("airy-bi.png", lambda z: airy(z)[2], (-6, +6), (-6, +6)),
     ("airye-ai.png", lambda z: airye(z)[0], (-6, +6), (-6, +6)),
+    ("airy-ai-prime.png", lambda z: airy(z)[1], (-6, +6), (-6, +6)),
+    ("airy-bi-prime.png", lambda z: airy(z)[3], (-6, +6), (-6, +6)),
+    # Pe(x, y) with y on the horizontal and x on the vertical axis
+    ("pearcey.png", lambda z: pearcey(z.imag, z.real), (-10, +10), (-16, +4)),
+    #
+    ("wright-omega.png", wrightomega, (-6, +6), (-6, +6)),
+    ("bessel-clifford-0.png", lambda z: hyp0f1(1, z), (-30, +30), (-30, +30)),
+    (
+        "ellipj-sc-06.png",
+        lambda z: spx.ellipj(z, 0.6)[0] / spx.ellipj(z, 0.6)[1],
+        (-6, +6),
+        (-6, +6),
+    ),
     #
     (
         "tanh-sinh.png",
@@ -909,6 +1018,25 @@ args = [
         (-1.1, 1.1),
     ),
     ("modular-lambda.png", modular_lambda, (-2.0, +2.0), (1.0e-5, +2.0)),
+    # Petersson-weighted modular forms: F(tau) * Im(tau)^(k/2)
+    (
+        "petersson-g4.png",
+        petersson_weighted(eisenstein_g_q(2), 4),
+        (-1.5, +1.5),
+        (1.0e-5, +1.5),
+    ),
+    (
+        "petersson-g6.png",
+        petersson_weighted(eisenstein_g_q(3), 6),
+        (-1.5, +1.5),
+        (1.0e-5, +1.5),
+    ),
+    (
+        "petersson-discriminant.png",
+        inside_unit_disk(on_nome_disk(petersson_weighted(discriminant_q, 12))),
+        (-1.1, 1.1),
+        (-1.1, 1.1),
+    ),
     # dynamics
     ("newton-z3-1.png", newton_z3m1, (-2, +2), (-2, +2)),
     ("julia.png", julia, (-1.6, +1.6), (-1.6, +1.6)),
