@@ -88,9 +88,9 @@ plt = cplot.plot(
 plt.show()
 ```
 
-<p align="center">
-  <img src="https://nschloe.github.io/cplot/sinz3z-steps.png" width="60%">
-</p>
+| <img src="https://nschloe.github.io/cplot/sinz3z.png" width="100%"> | <img src="https://nschloe.github.io/cplot/sinz3z-steps.png" width="100%"> |
+| :-----------------------------------------------------------------: | :-----------------------------------------------------------------------: |
+|                           smooth (default)                          |                    `num_arg_steps=8, abs_step_factor=2`                   |
 
 - `num_arg_steps` is the number of hues per full turn; 8 is a good choice. The edges
   between them sit at `arg(z) == k * 2 * pi / num_arg_steps`; for multiples of 4, they include
@@ -103,6 +103,13 @@ plt.show()
 Both default to 0 (no quantization). The colorbars are quantized in the same way. The
 steps are antialiased, and where they would get narrower than a few pixels, e.g., close
 to zeros and poles, the coloring smoothly turns back to the unquantized one.
+
+Note that quantization can hide jumps of the function, e.g., at branch cuts: in the
+smooth plot, a cut is the only sharp edge, but with steps, it looks like just another
+edge between two hues. For `z ** (1 / 4)` and `num_arg_steps=8`, for example, the cut
+along the negative real axis cannot be told apart from the regular edge at `arg(f(z)) == 0`
+along the positive real axis. Likewise for `arcsin`, whose cuts on the real axis continue
+the regular edge between -1 and 1. Use the smooth coloring to look for discontinuities.
 
 Other useful functions:
 
