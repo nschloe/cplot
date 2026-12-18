@@ -12,7 +12,7 @@ max-complexity = 18
 
 [project]
 name = "cplot"
-version = "0.10.5"
+version = "0.10.6"
 authors = [{ name = "Nico Schlömer", email = "nico.schloemer@gmail.com" }]
 description = "Plot complex-valued functions"
 readme = "README.md"
