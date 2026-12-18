@@ -37,8 +37,18 @@ from numpy.typing import ArrayLike
 # <https://bottosson.github.io/posts/colorpicker/#intermission---a-new-lightness-estimate-for-oklab>),
 # which is closer to perceived lightness than OKLab's L, in particular for dark
 # colors, via L_r = s^p with p = ln(0.6) / ln(0.5). This keeps 0 -> black and
-# infinity -> white, but puts |f| = 1 at L_r = 0.6 instead of 0.5: colors are a bit
-# lighter, which helps the warm hues (orange, yellow) that look brown/olive when dark.
+# infinity -> white, but puts |f| = 1 at L_r = 0.6 instead of 0.5. Two reasons:
+#
+#  * L_r is made to match CIELAB's L*, and L* = 50 looks darker than halfway between
+#    black and white according to CIECAM16. With this p, the CIECAM16 lightness J of
+#    the greys (average surround, mid-grey background, Y_b = 20) is almost exactly
+#    100 s: they differ by less than 3, most around s = 0.07, where the greys are
+#    slightly lighter than J = 100 s. In particular, |f| = 1 is at J = 50, so the
+#    symmetry s(1/r) = 1 - s(r) approximately carries over to J. (On a white
+#    background, J is lower, e.g., 41 at |f| = 1.)
+#
+#  * Colors are a bit lighter, which helps the warm hues (orange, yellow) that look
+#    brown/olive when dark.
 #
 # Hue: arg -> hue
 # ---------------
