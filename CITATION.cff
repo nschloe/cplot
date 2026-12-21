@@ -7,4 +7,4 @@ authors:
 title: "cplot: Plot complex functions"
 doi: 10.5281/zenodo.5599493
 url: https://github.com/nschloe/cplot
-license: GPL-3.0
+license: MIT

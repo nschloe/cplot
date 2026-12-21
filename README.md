@@ -543,6 +543,4 @@ Dynamics. A [Siegel disk](https://en.wikipedia.org/wiki/Siegel_disc): 200 iterat
 
 ### License
 
-This software is published under the [GPL-3.0 license](LICENSE). In cases where the
-constraints of the GPL prevent you from using this software, feel free contact the
-author.
+This software is published under the [MIT license](LICENSE).
