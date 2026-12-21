@@ -359,14 +359,20 @@ class _FunctionImage(AxesImage):
             return None, 0, 0, None
         # snap to whole device pixels
         trans = self.get_transform()
-        (px0, py0), (px1, py1) = trans.transform([(x0, y0), (x1, y1)]) * magnification
+        corners = trans.transform([(x0, y0), (x1, y1)]) * magnification
+        # inverted axes: render in increasing data coordinates, flip the result
+        flip_x, flip_y = corners[0] > corners[1]
+        (px0, py0), (px1, py1) = np.sort(corners, axis=0)
         px0, py0 = np.floor(px0 + 1e-6), np.floor(py0 + 1e-6)
         px1, py1 = np.ceil(px1 - 1e-6), np.ceil(py1 - 1e-6)
         nx, ny = int(px1 - px0), int(py1 - py0)
         if nx < 1 or ny < 1:
             return None, 0, 0, None
-        (x0, y0), (x1, y1) = trans.inverted().transform(
-            np.array([(px0, py0), (px1, py1)]) / magnification
+        (x0, y0), (x1, y1) = np.sort(
+            trans.inverted().transform(
+                np.array([(px0, py0), (px1, py1)]) / magnification
+            ),
+            axis=0,
         )
         key = (x0, x1, y0, y1, nx, ny)
         if key != self._render_key:
@@ -377,6 +383,12 @@ class _FunctionImage(AxesImage):
         if alpha != 1.0:
             out = out.copy()  # to_rgba may return its input for uint8 data
             out[..., 3] = (out[..., 3] * alpha).astype(np.uint8)
+        if flip_x:
+            out = out[:, ::-1]
+        if flip_y:
+            out = out[::-1]
+        # The renderer needs a contiguous array.
+        out = np.ascontiguousarray(out)
         # The data is on the device pixel grid already. The renderer clips it to the
         # Axes (see plot()). The unsampled path (for vector backends) is only taken
         # with interpolation="none", never here.
@@ -635,4 +647,6 @@ def _decorate(
             pad=colorbar_pad,
         )
         _add_colorbar(cax, num_arg_steps, abs_step_factor, saturation_adjustment)
+        # append_axes() makes cax the current Axes; plt.title() etc. are for the plot
+        plt.sca(ax)
     return plt

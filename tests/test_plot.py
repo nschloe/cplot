@@ -141,3 +141,32 @@ def test_range_validation():
         cplot.plot(np.sin, (-1, 1), (-1, 1, 10))
     with pytest.raises(ValueError):
         cplot.plot(np.sin, (1, -1), (-1, 1))
+
+
+def test_current_axes():
+    # plt.title() etc. after plot() must apply to the plot, not to the colorbar
+    cplot.plot(np.sin, (-1, 1), (-1, 1))
+    assert plt.gca() is plt.gcf().axes[0]
+    plt.figure()
+    p = cplot.Plotter((-1, 1, 10), (-1, 1, 10))
+    p.plot(p.Z)
+    assert plt.gca() is plt.gcf().axes[0]
+
+
+@pytest.mark.parametrize("invert_x", [False, True])
+@pytest.mark.parametrize("invert_y", [False, True])
+def test_inverted_axes(invert_x, invert_y):
+    fig = plt.figure()
+    cplot.plot(lambda z: z, (-1, 1), (-1, 1), add_colorbars=False)
+    ax = fig.axes[0]
+    ax.set_axis_off()
+    if invert_x:
+        ax.invert_xaxis()
+    if invert_y:
+        ax.invert_yaxis()
+    fig.canvas.draw()
+    canvas = np.asarray(fig.canvas.buffer_rgba())
+    for z in [0.5 + 0.6j, -0.5 + 0.6j, 0.5 - 0.6j, -0.5 - 0.6j]:
+        px, py = ax.transData.transform((z.real, z.imag))
+        color = canvas[canvas.shape[0] - 1 - int(py), int(px), :3] / 255
+        assert np.allclose(color, cplot.get_srgb1(z), atol=0.02)
