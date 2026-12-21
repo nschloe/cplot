@@ -9,6 +9,10 @@
 
 cplot helps plotting complex-valued functions in a visually appealing manner.
 
+| <img src="https://nschloe.github.io/cplot/sinz3z.png" width="100%"> | <img src="https://nschloe.github.io/cplot/sinz3z-steps.png" width="100%"> |
+| :-----------------------------------------------------------------: | :-----------------------------------------------------------------------: |
+|                           smooth (default)                          |                    `num_arg_steps=8, abs_step_factor=2`                   |
+
 Install with
 
 ```
@@ -40,10 +44,6 @@ plt = cplot.plot(
 )
 plt.show()
 ```
-
-<p align="center">
-  <img src="https://nschloe.github.io/cplot/sinz3z.png" width="60%">
-</p>
 
 See also [Wikipedia: Domain coloring](https://en.wikipedia.org/wiki/Domain_coloring).
 
@@ -89,10 +89,6 @@ plt = cplot.plot(
 )
 plt.show()
 ```
-
-| <img src="https://nschloe.github.io/cplot/sinz3z.png" width="100%"> | <img src="https://nschloe.github.io/cplot/sinz3z-steps.png" width="100%"> |
-| :-----------------------------------------------------------------: | :-----------------------------------------------------------------------: |
-|                           smooth (default)                          |                    `num_arg_steps=8, abs_step_factor=2`                   |
 
 - `num_arg_steps` is the number of hues per full turn; 8 is a good choice. The edges
   between them sit at `arg(z) == k * 2 * pi / num_arg_steps`; for multiples of 4, they include
