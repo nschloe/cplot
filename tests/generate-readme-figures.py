@@ -690,7 +690,7 @@ if not only:
         (-2, 2),
         (-2, 2),
         saturation_adjustment=0.0,
-        add_colorbars=(True, False),
+        add_colorbars=True,
     )
     plt.gcf().savefig(plot_dir / "sinz3z-abs.png", bbox_inches="tight")
     plt.clf()

@@ -79,66 +79,75 @@ def test_invalid(kwargs):
         quantize(Z, **kwargs)
 
 
-def _colorbar_colors(ax):
-    from matplotlib.collections import QuadMesh
-
-    (mesh,) = [c for c in ax.collections if isinstance(c, QuadMesh)]
-    cmap = mesh.cmap
-    return np.round(cmap(np.linspace(0, 1, cmap.N))[:, :3], 4)
-
-
-def test_plot_and_colorbars():
-    plt.figure()
-    cplot.plot(
-        lambda z: np.sin(z**3) / z,
-        (-2, 2),
-        (-2, 2),
-        num_arg_steps=12,
-        abs_step_factor=2,
-    )
-    ax_abs, ax_arg = plt.gcf().axes[1:]
-    # the arg colorbar has exactly 12 hues (plus a few antialiasing samples)
-    cols, counts = np.unique(_colorbar_colors(ax_arg), axis=0, return_counts=True)
-    assert np.sum(counts > 5) == 12
-    # the abs colorbar is stepped, too, and labeled around 1 to show the step factor
-    cols, counts = np.unique(_colorbar_colors(ax_abs), axis=0, return_counts=True)
-    assert np.sum(counts > 5) >= 7
-    labels = [t.get_text() for t in ax_abs.get_yticklabels()]
-    assert labels == ["$0$", "$\\frac{1}{2}$", "$1$", "$2$", "$\\infty$"]
+def _colorbar(dpi=100, **kwargs):
+    fig = plt.figure(dpi=dpi)
+    cplot.plot(lambda z: np.sin(z**3) / z, (-2, 2), (-2, 2), **kwargs)
+    fig.canvas.draw()
+    (cax,) = fig.axes[1:]
+    rgba = np.asarray(cax.images[0].get_array())  # bottom row (arg = -pi) first
+    plt.close(fig)
+    return cax, rgba
 
 
-def test_colorbars_unquantized():
-    plt.figure()
-    cplot.plot(np.sin, (-1, 1), (-1, 1))
-    ax_abs, ax_arg = plt.gcf().axes[1:]
-    _, counts = np.unique(_colorbar_colors(ax_arg), axis=0, return_counts=True)
+def _unique_colors(a):
+    return np.unique(np.round(a[..., :3], 4), axis=0, return_counts=True)
+
+
+def test_colorbar_quantized():
+    # the bar is narrow: at low resolution, the abs steps fade out like they do in
+    # the plot where they get too narrow
+    cax, rgba = _colorbar(dpi=300, num_arg_steps=12, abs_step_factor=2)
+    ny, nx = rgba.shape[:2]
+    # along arg, at |f| = 1 (middle column): exactly 12 hues (plus antialiasing pixels)
+    _, counts = _unique_colors(rgba[:, nx // 2])
+    assert np.sum(counts > 6) == 12
+    # along abs, at fixed arg: stepped, too
+    _, counts = _unique_colors(rgba[ny // 4])
+    assert np.sum(counts > 1) >= 3
+
+
+def test_colorbar_unquantized():
+    cax, rgba = _colorbar()
+    ny, nx = rgba.shape[:2]
+    _, counts = _unique_colors(rgba[:, nx // 2])
     assert np.all(counts <= 2)
+    # dark on the left (0), light on the right (infinity)
+    assert rgba[ny // 2, 0, :3].max() < 0.1
+    assert rgba[ny // 2, -1, :3].min() > 0.9
 
 
-def test_abs_ticks_unquantized():
+def test_colorbar_ticks():
+    cax, _ = _colorbar(abs_step_factor=2)
+    assert [t.get_text() for t in cax.get_xticklabels()] == ["$0$", "$1$", "$\\infty$"]
+    assert np.allclose(cax.get_xticks(), [0.0, 0.5, 1.0])
+    assert np.allclose(cax.get_yticks(), np.pi * np.array([-1, -0.5, 0, 0.5, 1]))
+    assert cax.get_xlabel() == "abs"
+    assert [t.get_text() for t in cax.texts] == ["arg"]
+
+
+def test_colorbar_narrow_drops_one():
+    # short plot, narrow bar: no room for the 1 between 0 and infinity
+    fig = plt.figure(figsize=(8, 2), dpi=100)
+    cplot.plot(np.sin, (-3, 3), (-1, 1))
+    fig.canvas.draw()
+    cax = fig.axes[1]
+    assert np.allclose(cax.get_xticks(), [0.0, 1.0])
+    assert [t.get_text() for t in cax.get_xticklabels()] == ["$0$", "$\\infty$"]
+    # all colors are defined, also in the outermost pixels
+    assert np.all(np.asarray(cax.images[0].get_array())[..., 3] == 1.0)
+
+
+def test_colorbar_grey():
+    # without colors, arg is invisible: no arg ticks
+    cax, rgba = _colorbar(saturation_adjustment=0.0)
+    assert len(cax.get_yticks()) == 0
+    assert not cax.texts
+
+
+def test_colorbar_deprecated_pairs():
+    with pytest.warns(DeprecationWarning, match="add_colorbars"):
+        cplot.plot(np.sin, (-1, 1), (-1, 1), add_colorbars=(True, False))
+    assert len(plt.gcf().axes) == 2
     plt.figure()
-    cplot.plot(np.sin, (-1, 1), (-1, 1))
-    ax_abs = plt.gcf().axes[1]
-    labels = [t.get_text() for t in ax_abs.get_yticklabels()]
-    assert labels == ["$0$", "$1$", "$\\infty$"]
-    assert np.allclose(ax_abs.get_yticks(), [0.0, 0.5, 1.0])
-
-
-@pytest.mark.parametrize(
-    "base,expected",
-    [
-        (2, ["$\\frac{1}{2}$", "$1$", "$2$"]),
-        (1.5, ["$\\frac{1}{1.5}$", "$1$", "$1.5$"]),
-        (10, ["$\\frac{1}{10}$", "$1$", "$10$"]),
-        (1e10, ["$10^{-10}$", "$1$", "$10^{10}$"]),
-    ],
-)
-def test_abs_ticks_quantized(base, expected):
-    plt.figure()
-    cplot.plot(np.sin, (-1, 1), (-1, 1), abs_step_factor=base)
-    ax_abs = plt.gcf().axes[1]
-    labels = [t.get_text() for t in ax_abs.get_yticklabels()]
-    assert labels == ["$0$", *expected, "$\\infty$"]
-    # symmetric around |f| = 1 in the middle of the bar
-    ticks = ax_abs.get_yticks()
-    assert np.isclose(ticks[2], 0.5) and np.isclose(ticks[1] + ticks[3], 1.0)
+    with pytest.warns(DeprecationWarning, match="colorbar_pad"):
+        cplot.plot(np.sin, (-1, 1), (-1, 1), colorbar_pad=(0.3, 0.2))

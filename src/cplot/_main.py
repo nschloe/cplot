@@ -5,13 +5,15 @@ from typing import Callable
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib import cm, colors
 from matplotlib.backend_bases import RendererBase
+from matplotlib.font_manager import FontProperties
 from matplotlib.image import AxesImage
+from matplotlib.textpath import TextPath
+from matplotlib.ticker import FuncFormatter, Locator
 from mpl_toolkits.axes_grid1 import axes_size, make_axes_locatable
 
-from ._colors import get_srgb1, scale_abs_inv, scale_log_abs
-from ._quantize import _check, _gradients, _quantize_values, quantize
+from ._colors import get_srgb1, scale_abs_inv
+from ._quantize import _check, _gradients, _quantize_values
 
 
 def _get_z_grid_for_image(
@@ -133,66 +135,107 @@ def _supersample(
     return rgba
 
 
-# number of color samples along the colorbars; quantized like an image column with
-# this many pixels
-_COLORBAR_SAMPLES = 512
+# width of the colorbar, relative to the height of the plot
+_COLORBAR_ASPECT = 1.6 / 20
+# gap (in points) between the top of the colorbar and the baseline of its arg label;
+# leaves room for the pi tick label, which sticks out above the bar
+_ARG_LABEL_PAD = 7.0
 
 
-def _add_colorbar_arg(cax, saturation_adjustment: float, num_arg_steps: int = 0):
-    # arg colorbar
-    # create new colormap
-    z = np.exp(1j * np.linspace(-np.pi, np.pi, _COLORBAR_SAMPLES))
-    z = quantize(z[:, None], num_arg_steps=num_arg_steps)[:, 0]
-    rgb_vals = get_srgb1(
-        z,
-        abs_scaling=lambda z: np.full_like(z, 0.5),
-        saturation_adjustment=saturation_adjustment,
-    )
-    rgba_vals = np.pad(rgb_vals, ((0, 0), (0, 1)), constant_values=1.0)
-    newcmp = colors.ListedColormap(rgba_vals)
-    #
-    norm = colors.Normalize(vmin=-np.pi, vmax=np.pi)
-
-    cb1 = plt.colorbar(cm.ScalarMappable(norm=norm, cmap=newcmp), cax=cax)
-
-    cb1.set_label("arg", rotation=0, ha="center", va="top")
-    cb1.ax.yaxis.set_label_coords(0.5, -0.03)
-    cb1.set_ticks([-np.pi, -np.pi / 2, 0, +np.pi / 2, np.pi])
-    cb1.set_ticklabels(
-        [r"$-\pi$", r"$-\dfrac{\pi}{2}$", "$0$", r"$\dfrac{\pi}{2}$", r"$\pi$"]
-    )
-    _center_fraction_labels(cb1.ax)
+def _colorbar_function(z: np.ndarray) -> np.ndarray:
+    """The colorbar is a plot of this function on [0, 1] x [-pi, pi]: the real part
+    is the scaled abs value s in [0, 1] (0 to infinity), the imaginary part the arg."""
+    # snapping to device pixels may put the outermost pixel centers slightly outside
+    s = np.clip(z.real, 0.0, 1.0)
+    with np.errstate(divide="ignore", over="ignore"):
+        return scale_abs_inv(s) * np.exp(1j * z.imag)
 
 
-def _add_colorbar_abs(cax, abs_step_factor: float = 0):
-    # abs colorbar; use the actual (grey) lightness values of the plot
-    s = np.linspace(0.0, 1.0, _COLORBAR_SAMPLES)
-    r = scale_abs_inv(s)
-    r = np.real(quantize(r[:, None].astype(complex), abs_step_factor=abs_step_factor))
-    greys = get_srgb1(r[:, 0], saturation_adjustment=0.0)
-    greys = np.pad(greys, ((0, 0), (0, 1)), constant_values=1.0)
-    norm = colors.Normalize(vmin=0, vmax=1)
-    cb0 = plt.colorbar(
-        cm.ScalarMappable(norm=norm, cmap=colors.ListedColormap(greys)),
-        cax=cax,
-    )
-    cb0.set_label("abs", rotation=0, ha="center", va="top")
-    cb0.ax.yaxis.set_label_coords(0.5, -0.03)
+_ABS_TICK_LABELS = {0.0: "$0$", 0.5: "$1$", 1.0: "$\\infty$"}
 
-    # Only label what a reader can actually make out in a colored plot: 0, 1, and
-    # infinity, i.e., darker or lighter than the mid-tone. With quantization, the ticks
-    # around 1 additionally show the step factor.
-    if abs_step_factor:
-        ks = [-1, 0, 1]
-        cb0.set_ticks(
-            [0.0, *scale_log_abs(np.array(ks) * np.log(abs_step_factor)), 1.0]
+
+class _AbsTickLocator(Locator):
+    """Ticks 0, 1, infinity of the abs axis of the colorbar. The 1 is left out when
+    the bar is too narrow for all three labels, e.g., for short plots. Decided when the
+    axis is drawn, so it adapts to the figure size."""
+
+    # minimum gap between two labels, in units of the font size
+    gap = 0.3
+
+    def __call__(self):
+        return [0.0, 0.5, 1.0] if self._room_for_one() else [0.0, 1.0]
+
+    def _room_for_one(self) -> bool:
+        # the tick labels' font (not via the ticks: they ask this locator)
+        prop = FontProperties(size=plt.rcParams["xtick.labelsize"])
+        w0, w1, winf = (
+            TextPath((0, 0), _ABS_TICK_LABELS[v], prop=prop).get_extents().width
+            for v in (0.0, 0.5, 1.0)
         )
-        labels = [_power_label(abs_step_factor, k) for k in ks]
-    else:
-        cb0.set_ticks([0.0, 0.5, 1.0])
-        labels = ["$1$"]
-    cb0.set_ticklabels(["$0$", *labels, "$\\infty$"])
-    _center_fraction_labels(cb0.ax)
+        # half the bar (from one tick to the next), in points
+        half = self.axis.axes.bbox.width / self.axis.figure.dpi * 72 / 2
+        need = max(w0, winf) / 2 + w1 / 2 + self.gap * prop.get_size_in_points()
+        return half >= need
+
+
+def _add_colorbar(
+    cax,
+    num_arg_steps: int,
+    abs_step_factor: float,
+    saturation_adjustment: float,
+):
+    """One bar for both abs and arg: arg runs up, abs runs across. Like the plot, it is
+    rendered at draw time on the device pixel grid and quantized the same way."""
+
+    def render(xspec, yspec):
+        return _image(
+            _colorbar_function,
+            xspec,
+            yspec,
+            num_arg_steps,
+            abs_step_factor,
+            saturation_adjustment,
+            1,
+        )
+
+    extent = (0.0, 1.0, -np.pi, np.pi)
+    im = _FunctionImage(cax, render, extent)
+    im.set_clip_path(cax.patch)
+    cax.add_image(im)
+    cax.set_xlim(0.0, 1.0)
+    cax.set_ylim(-np.pi, np.pi)
+    cax.set_aspect("auto")
+
+    cax.xaxis.set_major_locator(_AbsTickLocator())
+    cax.xaxis.set_major_formatter(
+        FuncFormatter(lambda x, pos: _ABS_TICK_LABELS.get(float(x), ""))
+    )
+    cax.set_xlabel("abs")
+
+    if saturation_adjustment == 0.0:
+        # grey image: arg is invisible
+        cax.set_yticks([])
+        return
+
+    cax.yaxis.tick_right()
+    cax.set_yticks(
+        [-np.pi, -np.pi / 2, 0, +np.pi / 2, np.pi],
+        [r"$-\pi$", r"$-\dfrac{\pi}{2}$", "$0$", r"$\dfrac{\pi}{2}$", r"$\pi$"],
+    )
+    _center_fraction_labels(cax)
+    # The arg label goes on top, right-aligned with the widest tick label. That way,
+    # it sits above its ticks without making the figure any wider. Offset in points,
+    # so it stays in place for any dpi.
+    cax.annotate(
+        "arg",
+        (1.0, 1.0),
+        xycoords="axes fraction",
+        xytext=(_tick_label_overhang(cax) * 72, _ARG_LABEL_PAD),
+        textcoords="offset points",
+        ha="right",
+        va="baseline",
+        fontsize=cax.xaxis.label.get_fontsize(),
+    )
 
 
 def _center_fraction_labels(cax):
@@ -209,8 +252,7 @@ def _center_fraction_labels(cax):
 
 
 def _tick_label_overhang(cax) -> float:
-    """How far (in inches) the tick marks and labels of a vertical colorbar stick out
-    of it, on whichever side they are."""
+    """How far (in inches) the y tick marks and labels of cax stick out of it."""
     renderer = cax.figure.canvas.get_renderer()
     widths = [
         (t.get_tick_padding() + t.get_pad()) / 72
@@ -220,16 +262,6 @@ def _tick_label_overhang(cax) -> float:
         if label.get_visible() and label.get_text()
     ]
     return max(widths, default=0.0)
-
-
-def _power_label(base: float, k: int) -> str:
-    """base**k for k in {-1, 0, 1}, e.g., 1/2, 1, 2, or 10^{-10}, 1, 10^{10}."""
-    if k == 0:
-        return "$1$"
-    m = np.log10(base)
-    if m >= 2 and m.is_integer():
-        return f"$10^{{{int(m) * k}}}$"
-    return f"${base:g}$" if k > 0 else f"$\\frac{{1}}{{{base:g}}}$"
 
 
 _FixedRange = tuple[float, float, int]
@@ -252,8 +284,8 @@ class Plotter:
         *,
         num_arg_steps: int = 0,
         abs_step_factor: float = 0,
-        add_colorbars: bool | tuple[bool, bool] = True,
-        colorbar_pad: tuple[float, float] = (0.2, 0.2),
+        add_colorbars: bool = True,
+        colorbar_pad: float = 0.2,
         add_axes_labels: bool = True,
         saturation_adjustment: float = 1.28,
     ):
@@ -266,11 +298,8 @@ class Plotter:
         abs_step_factor: Quantize the absolute value: a new lightness step each time |f|
             grows by this factor, i.e., edges at |f| = abs_step_factor**k. 0 (default):
             no quantization.
-        add_colorbars: Add the abs and arg colorbars; a bool or a pair (abs, arg).
-        colorbar_pad: Gaps (in inches) between the plot and the first colorbar, and
-            between the two colorbars. With both colorbars, the tick labels of the abs
-            colorbar sit on its left, between it and the plot; the first gap is then
-            measured from the labels.
+        add_colorbars: Add the colorbar (arg up, abs across).
+        colorbar_pad: Gap (in inches) between the plot and the colorbar.
         add_axes_labels: Label the axes Re and Im.
         saturation_adjustment: Chroma of the colors; 0 gives a grey image.
         """
@@ -393,8 +422,8 @@ def plot(
     *,
     num_arg_steps: int = 0,
     abs_step_factor: float = 0,
-    add_colorbars: bool | tuple[bool, bool] = True,
-    colorbar_pad: tuple[float, float] = (0.2, 0.2),
+    add_colorbars: bool = True,
+    colorbar_pad: float = 0.2,
     add_axes_labels: bool = True,
     saturation_adjustment: float = 1.28,
     supersampling: int = 4,
@@ -413,11 +442,8 @@ def plot(
     abs_step_factor: Quantize the absolute value: a new lightness step each time |f|
         grows by this factor, i.e., edges at |f| = abs_step_factor**k. 0 (default):
         no quantization.
-    add_colorbars: Add the abs and arg colorbars; a bool or a pair (abs, arg).
-    colorbar_pad: Gaps (in inches) between the plot and the first colorbar, and
-        between the two colorbars. With both colorbars, the tick labels of the abs
-        colorbar sit on its left, between it and the plot; the first gap is then
-        measured from the labels.
+    add_colorbars: Add the colorbar (arg up, abs across).
+    colorbar_pad: Gap (in inches) between the plot and the colorbar.
     add_axes_labels: Label the axes Re and Im.
     saturation_adjustment: Chroma of the colors; 0 gives a grey image.
     supersampling: Adaptive supersampling against aliasing, e.g., close to essential
@@ -526,8 +552,8 @@ def _plot(
     *,
     num_arg_steps: int = 0,
     abs_step_factor: float = 0,
-    add_colorbars: bool | tuple[bool, bool] = True,
-    colorbar_pad: tuple[float, float] = (0.2, 0.2),
+    add_colorbars: bool = True,
+    colorbar_pad: float = 0.2,
     add_axes_labels: bool = True,
     saturation_adjustment: float = 1.28,
 ):
@@ -565,8 +591,8 @@ def _decorate(
     *,
     num_arg_steps: int,
     abs_step_factor: float,
-    add_colorbars: bool | tuple[bool, bool],
-    colorbar_pad: tuple[float, float],
+    add_colorbars: bool,
+    colorbar_pad: float,
     add_axes_labels: bool,
     saturation_adjustment: float,
 ):
@@ -581,30 +607,32 @@ def _decorate(
             labelpad=10,
         )
 
-    if isinstance(add_colorbars, bool):
-        add_colorbars = (add_colorbars, add_colorbars)
+    if not isinstance(add_colorbars, bool):
+        warnings.warn(
+            "add_colorbars as a pair (abs, arg) is deprecated: there is only one "
+            "colorbar for both now. Pass a bool.",
+            DeprecationWarning,
+            stacklevel=3,
+        )
+        add_colorbars = any(add_colorbars)
+    if not np.isscalar(colorbar_pad):
+        warnings.warn(
+            "colorbar_pad as a pair is deprecated: there is only one colorbar now. "
+            "Pass the gap between the plot and the colorbar (in inches).",
+            DeprecationWarning,
+            stacklevel=3,
+        )
+        colorbar_pad = colorbar_pad[0]
 
-    divider = make_axes_locatable(ax)
-    # The colorbars run along the full height of the plot; make their width a fixed
-    # fraction of that height (not of the plot's width, which would make them thin for
-    # tall plots and fat for wide ones).
-    cbar_width = axes_size.AxesY(ax, aspect=1 / 20)
-
-    # Fixed sizes can still be adjusted after the colorbars are drawn.
-    pad0 = axes_size.Fixed(colorbar_pad[0])
-    if add_colorbars[0]:
-        cax = divider.append_axes("right", size=cbar_width, pad=pad0)
-        _add_colorbar_abs(cax, abs_step_factor)
-
-    if add_colorbars[1]:
-        pad = pad0
-        if add_colorbars[0]:
-            # Put the ticks of the abs colorbar on its left, between it and the plot,
-            # and make room for them there. Nothing sits between the two colorbars
-            # then, so they get a fixed gap.
-            cax.yaxis.tick_left()
-            pad0.fixed_size = _tick_label_overhang(cax) + colorbar_pad[0]
-            pad = colorbar_pad[1]
-        cax = divider.append_axes("right", size=cbar_width, pad=pad)
-        _add_colorbar_arg(cax, saturation_adjustment, num_arg_steps)
+    if add_colorbars:
+        divider = make_axes_locatable(ax)
+        # The colorbar runs along the full height of the plot; make its width a fixed
+        # fraction of that height (not of the plot's width, which would make it thin
+        # for tall plots and fat for wide ones).
+        cax = divider.append_axes(
+            "right",
+            size=axes_size.AxesY(ax, aspect=_COLORBAR_ASPECT),
+            pad=colorbar_pad,
+        )
+        _add_colorbar(cax, num_arg_steps, abs_step_factor, saturation_adjustment)
     return plt

@@ -67,6 +67,8 @@ Features of this software:
 - Pixels whose color changes strongly within the pixel, e.g., close to essential
   singularities, are adaptively supersampled and averaged in linear light, so they show
   the average color instead of a random sample (`supersampling`, default 4×4).
+- A single colorbar shows all colors: `arg(z)` runs up, `abs(z)` across, from `0`
+  (black) to infinity (white).
 - For `arg(z) == 0`, the color is red, for `arg(z) == pi/2` it's yellow/olive, for `arg(z) = pi` it's teal, and for `arg(z) = -pi / 2` it's violet (the conventional red → yellow → green → cyan → blue → magenta direction).
 
 #### Steps
@@ -96,11 +98,9 @@ plt.show()
   between them sit at `arg(z) == k * 2 * pi / num_arg_steps`; for multiples of 4, they include
   `0`, `pi / 2`, `pi`, and `-pi / 2`.
 - `abs_step_factor` gives a new lightness step every time `abs(z)` grows by that
-  factor, i.e., the edges sit at `abs(z) == abs_step_factor ** k`. The abs
-  colorbar is labeled at `1 / abs_step_factor`, `1`, and `abs_step_factor` to show
-  the step size.
+  factor, i.e., the edges sit at `abs(z) == abs_step_factor ** k`.
 
-Both default to 0 (no quantization). The colorbars are quantized in the same way. The
+Both default to 0 (no quantization). The colorbar is quantized in the same way. The
 steps are antialiased, and where they would get narrower than a few pixels, e.g., close
 to zeros and poles, the coloring smoothly turns back to the unquantized one.
 
