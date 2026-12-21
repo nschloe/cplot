@@ -26,6 +26,11 @@ from numpy.typing import ArrayLike
 # fully off where it is narrower than 1 / _FADE[1] pixels.
 _FADE = (0.15, 0.45)
 
+# Lower bound for the gradient (in steps per pixel) in the antialiasing. Functions that
+# are constant on a step edge up to round-off, e.g., |z / abs(z)| = 1, have gradients of
+# the size of the round-off; without the bound, it'd be blown up to full steps.
+_MIN_GRADIENT = 1.0e-6
+
 
 def _max_abs_neighbor_diff(d: np.ndarray, axis: int) -> np.ndarray:
     # differences between neighbors along axis, assigned to both adjacent pixels
@@ -67,11 +72,12 @@ def _fade(dx: np.ndarray) -> np.ndarray:
 def _soft_stair(x: np.ndarray, dx: np.ndarray) -> np.ndarray:
     """x in (n, n + 1) -> n + 1/2; the step at integer n is linear over one pixel,
     and it fades out where the steps get too narrow."""
+    dx = np.maximum(dx, _MIN_GRADIENT)
     n = np.round(x)
     with np.errstate(divide="ignore", invalid="ignore"):
         stair = n + np.clip((x - n) / dx, -0.5, 0.5)
         out = x + (stair - x) * _fade(dx)
-    # non-finite input (0, inf, nan) or a vanishing gradient exactly on a step
+    # non-finite input (0, inf, nan)
     return np.where(np.isfinite(out), out, x)
 
 

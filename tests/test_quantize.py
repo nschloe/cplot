@@ -151,3 +151,19 @@ def test_colorbar_deprecated_pairs():
     plt.figure()
     with pytest.warns(DeprecationWarning, match="colorbar_pad"):
         cplot.plot(np.sin, (-1, 1), (-1, 1), colorbar_pad=(0.3, 0.2))
+
+
+def test_round_off_on_abs_edge():
+    # |f| = 1 up to round-off, right on a step edge: no speckle
+    fz = Z / np.abs(Z)
+    assert np.ptp(np.abs(fz)) > 0
+    q = quantize(fz, abs_step_factor=2)
+    assert np.allclose(q, fz, rtol=0, atol=1e-8)
+
+
+def test_round_off_on_arg_edge():
+    # arg f = 0 up to round-off, right on a step edge: no speckle
+    fz = np.sin(Z) ** 2 + np.cos(Z) ** 2
+    assert np.ptp(np.angle(fz)) > 0
+    q = quantize(fz, num_arg_steps=8)
+    assert np.allclose(q, fz, rtol=0, atol=1e-8)
