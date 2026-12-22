@@ -101,16 +101,15 @@ def scale_abs(r: ArrayLike) -> np.ndarray:
 def scale_log_abs(x: ArrayLike) -> np.ndarray:
     """scale_abs(exp(x)); also for |f| beyond the floating point range."""
     x = np.asarray(x, dtype=float)
-    # distance from black (x <= 0) or white (x > 0)
-    d = 2.0 / (4.0 + np.abs(x))
-    return np.where(x > 0, 1.0 - d, d)
+    # x / (2 (4 + |x|)), written such that x = +-inf works
+    return 0.5 + np.sign(x) * (0.5 - 2.0 / (4.0 + np.abs(x)))
 
 
 def scale_abs_inv(s: ArrayLike) -> np.ndarray:
     """Inverse of scale_abs."""
-    s = np.asarray(s, dtype=float)
+    t = 2.0 * np.asarray(s, dtype=float) - 1.0
     with np.errstate(divide="ignore", over="ignore"):
-        return np.exp(np.where(s > 0.5, 2.0 / (1.0 - s) - 4.0, 4.0 - 2.0 / s))
+        return np.exp(4.0 * t / (1.0 - np.abs(t)))
 
 
 def _toe_inv(lr: np.ndarray) -> np.ndarray:
