@@ -25,12 +25,12 @@ def test_scale_abs_inv():
 
 
 def test_black_and_white_reserved():
-    # 0 and infinity are exactly black and white; nothing in a wide range around
-    # |f| = 1 is (in 8-bit sRGB)
+    # 0 and infinity are exactly black and white; no other double precision number is
+    # (in 8-bit sRGB)
     phi = np.exp(1j * np.linspace(-np.pi, np.pi, 64, endpoint=False))
     assert np.all(cplot.get_srgb1(np.array([0.0])) == 0.0)
     assert np.all(np.round(255 * cplot.get_srgb1(np.array([np.inf]))) == 255)
-    for r in 10.0 ** np.arange(-100, 101, 10):
+    for r in 10.0 ** np.arange(-320.0, 309.0, 4):
         rgb = np.round(255 * cplot.get_srgb1(r * phi))
         assert not np.any(np.all(rgb == 0, axis=-1))
         assert not np.any(np.all(rgb == 255, axis=-1))

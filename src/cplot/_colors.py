@@ -10,28 +10,33 @@ from numpy.typing import ArrayLike
 # The scaling is fixed (no parameters) so that plots of different functions are
 # directly comparable: the same lightness always means the same |f|. It is
 #
-#   s = σ(asinh(ln(r) / 2)),   σ(t) = 1 / (1 + exp(-t)),
+#   s = 1/2 + x / (2 (4 + |x|)),   x = ln(r),
 #
-# or, equivalently, the classical r / (r + 1) applied to a log-compressed r,
+# or, equivalently,
 #
-#   s = w / (w + 1),   w = y + sqrt(1 + y²),   y = ln(r) / 2.
+#   s = 2 / (4 - ln(r))       for r <= 1,
+#   s = 1 - 2 / (4 + ln(r))   for r >= 1.
 #
 # Properties:
 #
 #  * s(1/r) = 1 - s(r), so the inverse of a function is exactly as light as the
 #    original function is dark. s(1) = 1/2.
 #
-#  * Near r = 1, w ≈ r^(1/2), so the scaling behaves like r^a / (r^a + 1) with
+#  * Near r = 1, the slope is ds/dx = 1/8, the same as for r^a / (r^a + 1) with
 #    a = 1/2.
 #
-#  * Far from r = 1, w only grows like ln(r), so the tails are fat:
-#    1 - s ~ 1 / |ln r| instead of 1 - s ~ r^(-a). Lightness keeps changing over many
-#    orders of magnitude, and pure black / pure white (in 8-bit sRGB) are effectively
-#    reserved for exactly 0 / infinity; the first pure-black pixel appears at
-#    |f| ≈ 1e-175, the first pure-white one at |f| ≈ 1e204.
+#  * The tails are fat: 1 - s ~ 2 / ln(r) instead of 1 - s ~ r^(-a). Lightness keeps
+#    changing over the entire range of double precision, and pure black / pure white
+#    (in 8-bit sRGB) are reserved for exactly 0 / infinity.
 #
-#  * There is no sharp knee in the curve; steeper slopes at r = 1 combined with fat
-#    tails lead to visible edges around |f| = 1.
+#  * It is one end of the family
+#
+#      s = 1/2 + x / (2 (4 - b + sqrt(b^2 + x^2))),   0 <= b <= 4,
+#
+#    all members of which have the same slope at r = 1. The smaller b, the fatter the
+#    tails. An earlier version used b = 2, whose dark and light regions are harder to
+#    read, e.g., for the gamma function. For b = 0, the second derivative jumps at
+#    r = 1; this is not visible in plots.
 #
 # s is mapped to the toe-corrected OKLab lightness L_r (Ottosson,
 # <https://bottosson.github.io/posts/colorpicker/#intermission---a-new-lightness-estimate-for-oklab>),
@@ -95,15 +100,17 @@ def scale_abs(r: ArrayLike) -> np.ndarray:
 
 def scale_log_abs(x: ArrayLike) -> np.ndarray:
     """scale_abs(exp(x)); also for |f| beyond the floating point range."""
-    # σ(t) = (1 + tanh(t / 2)) / 2 is numerically stable for all t
-    return 0.5 * (1.0 + np.tanh(0.5 * np.arcsinh(0.5 * np.asarray(x, dtype=float))))
+    x = np.asarray(x, dtype=float)
+    # distance from black (x <= 0) or white (x > 0)
+    d = 2.0 / (4.0 + np.abs(x))
+    return np.where(x > 0, 1.0 - d, d)
 
 
 def scale_abs_inv(s: ArrayLike) -> np.ndarray:
     """Inverse of scale_abs."""
     s = np.asarray(s, dtype=float)
     with np.errstate(divide="ignore", over="ignore"):
-        return np.exp(2.0 * np.sinh(np.log(s / (1.0 - s))))
+        return np.exp(np.where(s > 0.5, 2.0 / (1.0 - s) - 4.0, 4.0 - 2.0 / s))
 
 
 def _toe_inv(lr: np.ndarray) -> np.ndarray:

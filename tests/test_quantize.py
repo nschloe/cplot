@@ -96,7 +96,7 @@ def _unique_colors(a):
 def test_colorbar_quantized():
     # the bar is narrow: at low resolution, the abs steps fade out like they do in
     # the plot where they get too narrow
-    cax, rgba = _colorbar(dpi=300, num_arg_steps=12, abs_step_factor=2)
+    cax, rgba = _colorbar(dpi=400, num_arg_steps=12, abs_step_factor=2)
     ny, nx = rgba.shape[:2]
     # along arg, at |f| = 1 (middle column): exactly 12 hues (plus antialiasing pixels)
     _, counts = _unique_colors(rgba[:, nx // 2])
