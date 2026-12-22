@@ -1,12 +1,7 @@
 import numpy as np
 
 import cplot
-from cplot._colors import (
-    _CORRECTION_T,
-    _HUE_CORRECTION,
-    lightness_r,
-    srgb1_grey,
-)
+from cplot._colors import lightness_r, srgb1_grey
 
 R = 10.0 ** np.linspace(-30, 30, 241)
 
@@ -48,8 +43,6 @@ def test_nan():
 def test_red_at_one():
     r, g, b = cplot.get_srgb1(np.array([1.0 + 0j]))[0]
     assert r > g and r > b
-    # the hue correction leaves arg 0 in place
-    assert np.interp(0.0, _CORRECTION_T, _HUE_CORRECTION, period=2 * np.pi) == 0.0
 
 
 def test_conventional_direction():
@@ -59,11 +52,6 @@ def test_conventional_direction():
     assert i[1] > i[2]  # +i: yellowish (more green than blue)
     assert minus_one[0] < minus_one[1] and minus_one[0] < minus_one[2]  # -1: cyan
     assert minus_i[2] > minus_i[1]  # -i: blue-violet
-
-
-def test_correction_table():
-    assert _HUE_CORRECTION.shape == _CORRECTION_T.shape
-    assert np.all(np.abs(_HUE_CORRECTION) < 0.15)
 
 
 def _luminance(srgb1):

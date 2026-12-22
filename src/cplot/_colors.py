@@ -56,12 +56,10 @@ from numpy.typing import ArrayLike
 # conventional direction red -> yellow -> green -> cyan -> blue -> magenta, so
 # +i is yellow-olive, -1 teal, -i violet.
 #
-# _HUE_CORRECTION, a small periodic correction tabulated at 64 equidistant arguments
-# in [-pi, pi) and fitted on the circle |f| = 1 (with colour-science's CAM16, average
-# surround; see tools/fit_color_tables.py), makes neighboring arguments equally far
-# apart in CAM16-UCS (even "speed" of color change); arg 0 is not moved. It is
-# linearly interpolated (and not a smooth fit) since it has kinks where the color
-# circle touches the sRGB gamut.
+# The argument is simply added to the hue. OKLab's hue circle is not perfectly even:
+# measured in CAM16-UCS, the speed of color change on |f| = 1 varies between 0.88 and
+# 1.07 times its mean. This is hardly visible in plots and not worth a correction
+# table.
 #
 # Equal luminance across hues
 # ---------------------------
@@ -132,21 +130,6 @@ def srgb1_grey(lr: ArrayLike) -> np.ndarray:
     return xyz100_to_srgb1(oklab_to_xyz100(lab))[1]
 
 
-_CORRECTION_T = np.linspace(-np.pi, np.pi, 64, endpoint=False)
-# fmt: off
-_HUE_CORRECTION = np.array([
-    -0.00227, -0.00662, -0.01155, -0.01694, -0.02269, -0.02868, -0.03481, -0.04099,
-    -0.04715, -0.05324, -0.05922, -0.06508, -0.07079, -0.07632, -0.08161, -0.08660,
-    -0.09117, -0.09517, -0.09840, -0.10067, -0.10171, -0.10127, -0.09912, -0.09504,
-    -0.08891, -0.08072, -0.07061, -0.05893, -0.04625, -0.03327, -0.02079, -0.00953,
-    +0.00000, +0.00751, +0.01296, +0.01654, +0.01855, +0.01938, +0.01942, +0.01907,
-    +0.01863, +0.01834, +0.01831, +0.01851, +0.01880, +0.01900, +0.01892, +0.01845,
-    +0.01759, +0.01639, +0.01500, +0.01359, +0.01231, +0.01128, +0.01057, +0.01016,
-    +0.00997, +0.00987, +0.00966, +0.00917, +0.00821, +0.00665, +0.00441, +0.00143,
-])
-# fmt: on
-
-
 def get_srgb1(
     z: ArrayLike,
     abs_scaling: Callable[[np.ndarray], np.ndarray] | None = None,
@@ -167,11 +150,7 @@ def get_srgb1(
     r0 = 0.08499547839164734
     r0 *= saturation_adjustment
 
-    hue = (
-        angle
-        + np.interp(angle, _CORRECTION_T, _HUE_CORRECTION, period=2 * np.pi)
-        + _HUE_OFFSET
-    )
+    hue = angle + _HUE_OFFSET
     # Map (r, angle) to a point in the color space; bicone mapping similar to what
     # HSL looks like <https://en.wikipedia.org/wiki/HSL_and_HSV>.
     chroma_weight = 1.0 - 2.0 * abs(absval_scaled - 0.5)
